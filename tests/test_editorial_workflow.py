@@ -647,3 +647,15 @@ def test_editorial_checks_retry_risky_lead_and_record_omissions(monkeypatch):
     assert len(findings) == 4
     assert not daily_report.fallback_items([clip])
     assert daily_report.fallback_items([primary])
+
+
+def test_market_lead_leaves_the_third_index_in_the_table():
+    from agents.editorial_checks import lead_repeats_table
+
+    known = {
+        name: Evidence(id=name, title=name, kind="index", provider="Marktdaten", url="", excerpt="")
+        for name in ("Nasdaq 100", "S&P 500", "DAX")
+    }
+    text = "Der Nasdaq 100 verlor 0,60 % und der S&P 500 gab 0,34 % nach."
+    assert not lead_repeats_table(text, list(known), known)
+    assert lead_repeats_table(text + " Der DAX gewann 0,15 Prozent.", list(known), known)

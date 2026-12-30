@@ -18,7 +18,7 @@ from agents.catalog import (
     Catalog, ChannelSentiment, Evidence, ReportChart, ReportItem, ReportSentiment, SentimentNote,
     StockFocus, StockMention, VideoDetail,
 )
-from agents.editorial_checks import source_problem
+from agents.editorial_checks import lead_repeats_table, source_problem
 from agents.models import AppSettings, SourceVideo, YouTubeChannel
 from agents.prompts_loader import load_prompt, render_prompt
 
@@ -312,18 +312,34 @@ def summarize(
     # A rejected lead may be rewritten once within the existing worker time budget.
     timeout = settings.agent.research_timeout_seconds
     deadline = monotonic() + timeout
+    usable = None
     for attempt in range(2):
-        response = _complete(prompt, summarizer_model(settings), timeout)
-        result = SummaryOutput.model_validate_json(response)
-        problem = source_problem(f"{result.headline} {result.lead.text}", result.lead.evidence_ids, known)
-        if required_lead and required_lead not in result.lead.evidence_ids:
-            problem = "Für den Einstieg fehlen vorgegebene Primärbelege"
-        if not problem:
+        try:
+            response = _complete(prompt, summarizer_model(settings), timeout)
+            result = SummaryOutput.model_validate_json(response)
+        except (ValueError, RuntimeError, OSError, subprocess.TimeoutExpired):
+            if usable is None:
+                raise
+            result = usable
             break
-        issues.append(f"Einstieg verworfen. {problem}.")
+        ids = result.lead.evidence_ids
+        problem = source_problem(f"{result.headline} {result.lead.text}", ids, known)
+        if required_lead and required_lead not in ids:
+            problem = "Für den Einstieg fehlen vorgegebene Primärbelege"
+        if problem:
+            issues.append(f"Einstieg verworfen. {problem}.")
+        elif lead_repeats_table(result.lead.text, ids, known):
+            # A style issue alone must not replace a sourced edition with raw excerpts.
+            usable = result
+            problem = "Wiederhole nicht die Indextabelle. Wähle einen Vergleich und erkläre seine Aussagegrenze"
+        else:
+            break
         timeout = int(deadline - monotonic())
         if attempt or timeout < 30:
-            raise ValueError(problem)
+            if usable is None:
+                raise ValueError(problem)
+            result = usable
+            break
         prompt += f"\n\nRedaktionelle Korrektur zum Einstieg. {problem}. Wähle eine belegte Fassung."
 
     items = [ReportItem(

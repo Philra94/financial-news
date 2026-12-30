@@ -212,7 +212,9 @@ def run_daily_pipeline(settings: AppSettings, date_str: str, *, job: CatalogJob 
     partial = partial or indices.incomplete
 
     previous_days = db.previous_editions(date_str, limit=7)
-    previous = db.editions_for_day(date_str) + previous_days
+    previous = db.editions_for_day(date_str)
+    for previous_day in previous_days:
+        previous.extend(db.editions_for_day(previous_day.date))
     previous_cutoff = max(
         (item.cutoff for item in previous if item.cutoff < cutoff and item.model and not item.article_markdown),
         default=None,
@@ -223,12 +225,11 @@ def run_daily_pipeline(settings: AppSettings, date_str: str, *, job: CatalogJob 
         store = filings_store()
         filing_cutoff = now() if day == today else cutoff
         earlier = []
-        for previous_day in [date_str] + [edition.date for edition in previous_days]:
-            for edition in db.editions_for_day(previous_day):
-                earlier.extend(event.at for event in edition.events if event.stage == "Filings-Stichtag")
-                if any(event.stage == "Filings" and "Meldungen für diese Ausgabe." in event.message
-                       for event in edition.events):
-                    earlier.append(edition.cutoff)
+        for edition in previous:
+            earlier.extend(event.at for event in edition.events if event.stage == "Filings-Stichtag")
+            if any(event.stage == "Filings" and "Meldungen für diese Ausgabe." in event.message
+                   for event in edition.events):
+                earlier.append(edition.cutoff)
         start = max((stamp for stamp in earlier if stamp <= filing_cutoff), default=filing_cutoff - timedelta(days=2))
         filing_items, filing_sources = filing_news(store, start, filing_cutoff)
         sources = store.overview().sources

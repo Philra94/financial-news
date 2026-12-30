@@ -30,3 +30,11 @@ def source_problem(text: str, ids: list[str], known: dict[str, Evidence]) -> str
         ):
             return "Sensibler Sachverhalt ohne thematisch passenden Primärbeleg"
     return None
+
+
+_PERCENT = re.compile(r"\d+(?:[.,]\d+)?\s*(?:%|Prozent\b)", re.I)
+
+
+def lead_repeats_table(text: str, ids: list[str], known: dict[str, Evidence]) -> bool:
+    indices = {known[key].instrument or known[key].title for key in ids if known[key].kind == "index"}
+    return len(indices) >= 3 and len(_PERCENT.findall(text)) >= 3
