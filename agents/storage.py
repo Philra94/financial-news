@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import tempfile
 from datetime import datetime
 from pathlib import Path
 from typing import Any, TypeVar
@@ -26,10 +27,7 @@ def read_json(path: Path, default: Any = None) -> Any:
 
 
 def write_json(path: Path, payload: Any) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8") as handle:
-        json.dump(payload, handle, ensure_ascii=True, indent=2, default=_json_default)
-        handle.write("\n")
+    write_text(path, json.dumps(payload, ensure_ascii=True, indent=2, default=_json_default) + "\n")
 
 
 def read_text(path: Path, default: str = "") -> str:
@@ -40,7 +38,14 @@ def read_text(path: Path, default: str = "") -> str:
 
 def write_text(path: Path, content: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(content, encoding="utf-8")
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as handle:
+        staged = Path(handle.name)
+        try:
+            handle.write(content)
+            handle.close()
+            staged.replace(path)
+        finally:
+            staged.unlink(missing_ok=True)
 
 
 def model_from_json(path: Path, model_cls: type[T]) -> T | None:

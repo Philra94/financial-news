@@ -1,0 +1,9 @@
+[Unit]
+Description=Financial News Morgenausgabe täglich um 05:00 starten
+
+[Timer]
+OnCalendar=*-*-* 05:00:00 Europe/Berlin
+Persistent=true
+
+[Install]
+WantedBy=timers.target

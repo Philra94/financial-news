@@ -38,6 +38,7 @@ Rules:
 - In `metadata-only` mode, keep `opinions` empty unless the title or description contains an explicit attributable quote.
 - In `metadata-only` mode, limit claims to high-confidence takeaways from the title, description, and channel context.
 - You are the planning agent. Decide whether follow-up sub-agents are appropriate after this first pass.
+- Give extra attention to configured watchlist stocks when they appear. Prefer to surface them in the summary, tickers, claims, and follow-up planning when they are genuinely relevant.
 - Return `research_tasks` as an empty list when no follow-up research is needed.
 - Return at most 3 research tasks.
 - Allowed `task_type` values:
@@ -49,6 +50,8 @@ Rules:
 
 Video title: {{title}}
 Channel: {{channel}}
+Configured watchlist:
+{{watchlist_context}}
 Source mode: {{source_mode}}
 Source material:
 {{source_material}}

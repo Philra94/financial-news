@@ -1,59 +1,23 @@
-# Editorial Graph Examples
+# Financial News chart examples
 
-## Line Chart
-
-Use for one trend with one important inflection:
+## A monthly trend
 
 ```md
-![US core CPI is cooling only gradually](/assets/charts/us-core-cpi.svg)
-
-*Source: BLS. Year-over-year percent change. Red marker highlights the latest release.*
+![Der Halbleiter-ETF fiel bis zum 20. November stärker als die drei Vergleichs-ETFs.](/report-assets/2026-11-21/sonderausgabe/grafiken/01-etf-verlauf.svg)
 ```
 
-Design notes:
+Place the blue semiconductor line over light horizontal guides on `--panel`. Use a labeled baseline of 100, share the same start date across the four ETFs, and put a value beside each line label. Give neutral lines distinct stroke patterns. In a compact view, use fewer ticks and shorter labels, with the instrument names spelled out in the article.
 
-- one dark line
-- one red endpoint marker
-- light horizontal guides only
-- direct label at the latest point
-
-## Column Chart
-
-Use for a few category comparisons:
+## A ranked comparison
 
 ```md
-![Cloud growth leaders remain concentrated](/assets/charts/cloud-growth-leaders.svg)
-
-*Source: company filings. Latest reported quarterly revenue growth.*
+![Am Freitag fielen alle sieben Aktien der an der Anthropic-Privatplatzierung beteiligten Gruppen. Nvidia verlor auf LSX 11,65 %.](/report-assets/2026-11-21/sonderausgabe/grafiken/02-privatplatzierung.svg)
 ```
 
-Design notes:
+Align the names, bars, and signed values in columns. Use dark neutral bars and highlight Nvidia in blue because the report discusses it. Align all bars to the zero rule. Keep the dates, EUR basis, and Trade Republic / LS Exchange source visible.
 
-- use neutral bars by default
-- use red on only the bar the article discusses most
-- sort bars by value when ranking matters
+## An event in a price series
 
-## Sparkline
+Use a blue rule and a small tinted label for the first print or the release time. Provide the timestamp and timezone. Keep previously observed prices visible on the same axis so readers can check the sequence. A shaded period represents a known interval and should be named. Keep facts about timing and claims about causes distinct.
 
-Use inside a short research note when a full chart would be too heavy:
-
-```md
-![Brent crude has stabilized after the recent spike](/assets/charts/brent-sparkline.svg)
-
-*Source: market data, trailing three months.*
-```
-
-Design notes:
-
-- no full axis furniture
-- one endpoint label
-- no legend
-
-## When Not To Chart
-
-Prefer prose or a table instead of a chart when:
-
-- the argument depends on caveats
-- the dataset is tiny and fully readable as text
-- the values are approximate or disputed
-- the chart needs more than one legend and several colors to work
+For a standard generated figure, prefer a supported `chart-spec` block as described in [research_sp_data.md](../../../agents/prompts/research_sp_data.md). The renderer writes the SVG and replaces the block with a served image link.

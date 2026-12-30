@@ -1,8 +1,12 @@
 from __future__ import annotations
 
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
+
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+from agents.catalog import valid_video_id
 from agents.config import load_settings
 from agents.models import DailyClaimsManifest
 from agents.pipeline import enqueue_pipeline_run, load_pipeline_job
@@ -14,11 +18,11 @@ router = APIRouter(prefix="/api", tags=["research"])
 
 
 class ResearchRequest(BaseModel):
-    date: str
+    date: date
 
 
 class PipelineRunRequest(BaseModel):
-    date: str
+    date: date
 
 
 def _find_claim_date(claim_id: str) -> str | None:
@@ -56,22 +60,25 @@ def list_claims() -> list[dict]:
 
 
 @router.get("/claims/{date_str}")
-def get_claims(date_str: str) -> dict:
-    manifest = model_from_json(claims_manifest_path(date_str), DailyClaimsManifest)
+def get_claims(date_str: date) -> dict:
+    manifest = model_from_json(claims_manifest_path(date_str.isoformat()), DailyClaimsManifest)
     if manifest is None:
         raise HTTPException(status_code=404, detail="Claims manifest not found")
     return manifest.model_dump(mode="json")
 
 
 @router.get("/claims/{date_str}/{claim_id}")
-def get_claim(date_str: str, claim_id: str) -> dict:
-    claim = _find_claim(date_str, claim_id)
+def get_claim(date_str: date, claim_id: str) -> dict:
+    if not valid_video_id(claim_id):
+        raise HTTPException(404, "Aussage fehlt.")
+    key = date_str.isoformat()
+    claim = _find_claim(key, claim_id)
     if claim is None:
         raise HTTPException(status_code=404, detail="Claim not found")
     job = load_job(claim_id)
-    result = load_research_result(date_str, claim_id)
+    result = load_research_result(key, claim_id)
     return {
-        "date": date_str,
+        "date": key,
         "claim": claim.model_dump(mode="json"),
         "job": job.model_dump(mode="json") if job else None,
         "result": result.model_dump(mode="json") if result else None,
@@ -80,8 +87,8 @@ def get_claim(date_str: str, claim_id: str) -> dict:
 
 @router.post("/research/{claim_id}")
 def queue_research(claim_id: str, payload: ResearchRequest | None = None) -> dict:
-    date_str = payload.date if payload else _find_claim_date(claim_id)
-    if not date_str:
+    date_str = payload.date.isoformat() if payload else _find_claim_date(claim_id)
+    if not date_str or not valid_video_id(claim_id) or _find_claim(date_str, claim_id) is None:
         raise HTTPException(status_code=404, detail="Claim not found")
     settings = load_settings()
     job = enqueue_research(settings, date_str, claim_id)
@@ -90,7 +97,7 @@ def queue_research(claim_id: str, payload: ResearchRequest | None = None) -> dic
 
 @router.get("/research/{claim_id}")
 def get_research(claim_id: str) -> dict:
-    job = load_job(claim_id)
+    job = load_job(claim_id) if valid_video_id(claim_id) else None
     if job is None:
         raise HTTPException(status_code=404, detail="Research job not found")
     result = load_research_result(job.date, claim_id)
@@ -102,7 +109,10 @@ def get_research(claim_id: str) -> dict:
 
 @router.post("/run")
 def queue_pipeline_run(payload: PipelineRunRequest) -> dict:
-    job = enqueue_pipeline_run(payload.date)
+    today = datetime.now(ZoneInfo(load_settings().schedule.timezone)).date()
+    if payload.date > today:
+        raise HTTPException(422, "Der Berichtstag liegt in der Zukunft.")
+    job = enqueue_pipeline_run(payload.date.isoformat())
     return {"queued": True, "job": job.model_dump(mode="json")}
 
 

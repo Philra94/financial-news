@@ -15,6 +15,7 @@ SKILLS_DIR = ROOT_DIR / ".agents" / "skills"
 FRONTEND_DIST_DIR = ROOT_DIR / "web" / "frontend" / "dist"
 SETTINGS_PATH = CONFIG_DIR / "settings.json"
 SETTINGS_LOCAL_PATH = CONFIG_DIR / "settings.local.json"
+SETTINGS_RUNTIME_PATH = CONFIG_DIR / "settings.runtime.json"
 PIPELINE_STATUS_PATH = DATA_DIR / "pipeline_status.json"
 
 
@@ -83,6 +84,18 @@ def report_day_dir(date_str: str) -> Path:
     return REPORTS_DIR / date_str
 
 
+def report_assets_dir(date_str: str) -> Path:
+    return report_day_dir(date_str) / "assets"
+
+
+def report_charts_dir(date_str: str) -> Path:
+    return report_assets_dir(date_str) / "charts"
+
+
+def market_snapshot_path(date_str: str) -> Path:
+    return report_day_dir(date_str) / "market-snapshot.json"
+
+
 def research_day_dir(date_str: str) -> Path:
     return RESEARCH_DIR / date_str
 
@@ -105,6 +118,13 @@ def briefing_german_path(date_str: str) -> Path:
 
 def briefing_metadata_path(date_str: str) -> Path:
     return report_day_dir(date_str) / "briefing.json"
+
+
+def report_asset_url(date_str: str, *parts: str) -> str:
+    normalized = "/".join(part.strip("/") for part in parts if part.strip("/"))
+    if not normalized:
+        return f"/report-assets/{date_str}"
+    return f"/report-assets/{date_str}/{normalized}"
 
 
 def job_path(claim_id: str) -> Path:

@@ -9,17 +9,13 @@ from typing import Annotated, Literal, Union
 
 from pydantic import BaseModel, Field, TypeAdapter
 
+from agents.chart_style import ACCENT, CYAN, INK, MUTED, PANEL, RULE, SVG_THEME, WASH
 from agents.storage import write_text
 
 
 CHART_SPEC_PATTERN = re.compile(r"```chart-spec\s*(.*?)```", re.DOTALL)
 SVG_WIDTH = 720
 SVG_HEIGHT = 360
-INK = "#1d1a16"
-ACCENT = "#c0392b"
-POSITIVE = "#1f7a4d"
-NEGATIVE = "#c0392b"
-MUTED = "rgba(29, 26, 22, 0.14)"
 CHAR_PX = 7.2  # rough advance width at 13px sans
 TITLE_CHAR_PX = 11.5  # rough advance width at 22px
 
@@ -156,7 +152,7 @@ def _header_svg(spec: _Base, width: int) -> tuple[str, int]:
         y += 4
         for line in insight_lines:
             parts.append(
-                f'<text x="24" y="{y}" fill="{INK}" fill-opacity="0.78" font-size="13">{escape(line)}</text>'
+                f'<text x="24" y="{y}" fill="{MUTED}" font-size="13">{escape(line)}</text>'
             )
             y += 18
     return "".join(parts), y + 8
@@ -170,7 +166,7 @@ def _footer_svg(spec: _Base, width: int, height: int) -> str:
     y = height - 8 - (len(caption_lines) - 1) * 16
     for line in caption_lines:
         parts.append(
-            f'<text x="24" y="{y}" fill="{INK}" fill-opacity="0.55" font-size="12">{escape(line)}</text>'
+            f'<text x="24" y="{y}" fill="{MUTED}" font-size="12">{escape(line)}</text>'
         )
         y += 16
     return "".join(parts)
@@ -180,7 +176,8 @@ def _svg_open(width: int, height: int, title: str) -> str:
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
         f'viewBox="0 0 {width} {height}" role="img" aria-label="{escape(title)}">'
-        f'<rect width="100%" height="100%" fill="white" />'
+        f'<style>{SVG_THEME}</style>'
+        f'<rect width="100%" height="100%" fill="{PANEL}" />'
     )
 
 
@@ -202,13 +199,13 @@ def _render_bar(spec: BarComparisonSpec) -> str:
     rows: list[str] = []
     rows.append(
         f'<line x1="{center_x:.1f}" y1="{chart_top - 6}" x2="{center_x:.1f}" '
-        f'y2="{chart_top + len(points) * row_height + 4}" stroke="{INK}" stroke-opacity="0.2" stroke-width="1" />'
+        f'y2="{chart_top + len(points) * row_height + 4}" stroke="{MUTED}" stroke-width="1" />'
     )
     for index, point in enumerate(points):
         y = chart_top + index * row_height
         bar_size = (abs(point.value) / max_abs) * (half_width - 24)
         is_highlight = bool(spec.highlight and point.label == spec.highlight)
-        color = ACCENT if is_highlight else (POSITIVE if point.value >= 0 else NEGATIVE)
+        color = ACCENT if is_highlight else INK
         x = center_x if point.value >= 0 else center_x - bar_size
         rows.append(
             f'<text x="24" y="{y + 17}" fill="{INK}" font-size="14" '
@@ -226,12 +223,12 @@ def _render_bar(spec: BarComparisonSpec) -> str:
             label_x = center_x - bar_size - 8
             anchor = "end"
         rows.append(
-            f'<text x="{label_x:.1f}" y="{y + 18}" fill="{INK}" font-size="13" '
+            f'<text class="chart-value" x="{label_x:.1f}" y="{y + 18}" fill="{INK}" font-size="13" '
             f'text-anchor="{anchor}">{escape(value_text)}</text>'
         )
         if point.annotation:
             rows.append(
-                f'<text x="{width - 24}" y="{y + 18}" fill="{INK}" fill-opacity="0.6" '
+                f'<text x="{width - 24}" y="{y + 18}" fill="{MUTED}" '
                 f'font-size="11" text-anchor="end">{escape(point.annotation)}</text>'
             )
     body = (
@@ -278,21 +275,21 @@ def _render_line(spec: TimeSeriesSpec) -> str:
         x_end = left + ei * step_x
         regime_svg.append(
             f'<rect x="{x_start:.1f}" y="{chart_top}" width="{x_end - x_start:.1f}" '
-            f'height="{chart_height}" fill="{ACCENT}" fill-opacity="0.07" />'
+            f'height="{chart_height}" fill="{WASH}" />'
         )
         regime_svg.append(
             f'<text x="{(x_start + x_end) / 2:.1f}" y="{chart_top + 14}" fill="{ACCENT}" '
-            f'fill-opacity="0.7" font-size="11" text-anchor="middle">{escape(regime.label)}</text>'
+            f'font-size="11" text-anchor="middle">{escape(regime.label)}</text>'
         )
     grid: list[str] = []
     for value in (max_value, (max_value + min_value) / 2, min_value):
         y = y_for(value)
         grid.append(
             f'<line x1="{left}" y1="{y:.1f}" x2="{left + chart_width}" y2="{y:.1f}" '
-            f'stroke="{INK}" stroke-opacity="0.12" />'
+            f'stroke="{RULE}" stroke-opacity="0.68" />'
         )
         grid.append(
-            f'<text x="{left - 8}" y="{y + 4:.1f}" fill="{INK}" fill-opacity="0.6" '
+            f'<text class="chart-value" x="{left - 8}" y="{y + 4:.1f}" fill="{MUTED}" '
             f'font-size="11" text-anchor="end">{escape(_format_value(value, spec.label_suffix or spec.unit))}</text>'
         )
     polyline = " ".join(
@@ -311,8 +308,8 @@ def _render_line(spec: TimeSeriesSpec) -> str:
         )
         if i % label_stride == 0 or i == len(points) - 1:
             x_labels.append(
-                f'<text x="{x:.1f}" y="{chart_top + chart_height + 18}" fill="{INK}" '
-                f'fill-opacity="0.6" font-size="11" text-anchor="middle">{escape(point.label)}</text>'
+                f'<text x="{x:.1f}" y="{chart_top + chart_height + 18}" fill="{MUTED}" '
+                f'font-size="11" text-anchor="middle">{escape(point.label)}</text>'
             )
     events: list[str] = []
     for event in spec.events:
@@ -387,11 +384,11 @@ def _render_waterfall(spec: WaterfallSpec) -> str:
             f'rx="2" fill="{color}" fill-opacity="0.92" />'
         )
         elements.append(
-            f'<text x="{x + bar_width / 2:.1f}" y="{chart_top + chart_height + 18}" fill="{INK}" '
-            f'fill-opacity="0.7" font-size="11" text-anchor="middle">{escape(label)}</text>'
+            f'<text x="{x + bar_width / 2:.1f}" y="{chart_top + chart_height + 18}" fill="{MUTED}" '
+            f'font-size="11" text-anchor="middle">{escape(label)}</text>'
         )
         elements.append(
-            f'<text x="{x + bar_width / 2:.1f}" y="{y_top - 4:.1f}" fill="{INK}" font-size="12" '
+            f'<text class="chart-value" x="{x + bar_width / 2:.1f}" y="{y_top - 4:.1f}" fill="{INK}" font-size="12" '
             f'text-anchor="middle">{escape(value_label)}</text>'
         )
 
@@ -406,7 +403,7 @@ def _render_waterfall(spec: WaterfallSpec) -> str:
     prev_top = spec.start_value
     for i, step in enumerate(steps, start=1):
         new_top = prev_top + step.value
-        color = POSITIVE if step.value >= 0 else NEGATIVE
+        color = CYAN if step.value >= 0 else INK
         draw_pillar(i, step.label, new_top, prev_top, color, _format_value(step.value, spec.label_suffix))
         x_a = left + (i - 1) * bar_slot + (bar_slot + bar_width) / 2
         x_b = left + i * bar_slot + (bar_slot - bar_width) / 2
@@ -486,20 +483,20 @@ def _render_scatter(spec: ScatterSpec) -> str:
     if len(spec.quadrant_labels) >= 4:
         tr, tl, bl, br = spec.quadrant_labels[:4]
         elements.append(
-            f'<text x="{left + chart_width - 8:.1f}" y="{chart_top + 16}" fill="{INK}" '
-            f'fill-opacity="0.45" font-size="11" text-anchor="end">{escape(tr)}</text>'
+            f'<text x="{left + chart_width - 8:.1f}" y="{chart_top + 16}" fill="{MUTED}" '
+            f'font-size="11" text-anchor="end">{escape(tr)}</text>'
         )
         elements.append(
-            f'<text x="{left + 8:.1f}" y="{chart_top + 16}" fill="{INK}" '
-            f'fill-opacity="0.45" font-size="11">{escape(tl)}</text>'
+            f'<text x="{left + 8:.1f}" y="{chart_top + 16}" fill="{MUTED}" '
+            f'font-size="11">{escape(tl)}</text>'
         )
         elements.append(
-            f'<text x="{left + 8:.1f}" y="{chart_top + chart_height - 8:.1f}" fill="{INK}" '
-            f'fill-opacity="0.45" font-size="11">{escape(bl)}</text>'
+            f'<text x="{left + 8:.1f}" y="{chart_top + chart_height - 8:.1f}" fill="{MUTED}" '
+            f'font-size="11">{escape(bl)}</text>'
         )
         elements.append(
             f'<text x="{left + chart_width - 8:.1f}" y="{chart_top + chart_height - 8:.1f}" '
-            f'fill="{INK}" fill-opacity="0.45" font-size="11" text-anchor="end">{escape(br)}</text>'
+            f'fill="{MUTED}" font-size="11" text-anchor="end">{escape(br)}</text>'
         )
     for point in points:
         cx = x_for(point.x)
@@ -516,13 +513,13 @@ def _render_scatter(spec: ScatterSpec) -> str:
     if spec.x_axis:
         elements.append(
             f'<text x="{left + chart_width / 2:.1f}" y="{chart_top + chart_height + 32}" '
-            f'fill="{INK}" fill-opacity="0.7" font-size="12" text-anchor="middle">{escape(spec.x_axis)}</text>'
+            f'fill="{MUTED}" font-size="12" text-anchor="middle">{escape(spec.x_axis)}</text>'
         )
     if spec.y_axis:
         cx = 18
         cy = chart_top + chart_height / 2
         elements.append(
-            f'<text x="{cx}" y="{cy}" fill="{INK}" fill-opacity="0.7" font-size="12" '
+            f'<text x="{cx}" y="{cy}" fill="{MUTED}" font-size="12" '
             f'transform="rotate(-90 {cx} {cy})" text-anchor="middle">{escape(spec.y_axis)}</text>'
         )
     return (
@@ -570,9 +567,9 @@ def _render_small_multiples(spec: SmallMultiplesSpec) -> str:
             y = bar_top + p_idx * row_h
             bar_len = (abs(value) / max_abs) * (cell_w - 80)
             is_highlight = bool(spec.highlight and peer == spec.highlight)
-            color = ACCENT if is_highlight else (POSITIVE if value >= 0 else NEGATIVE)
+            color = ACCENT if is_highlight else INK
             elements.append(
-                f'<text x="{x0 + 4:.1f}" y="{y + 11}" fill="{INK}" fill-opacity="0.78" '
+                f'<text x="{x0 + 4:.1f}" y="{y + 11}" fill="{INK}" '
                 f'font-size="11" font-weight="{600 if is_highlight else 400}">{escape(peer)}</text>'
             )
             elements.append(
@@ -580,8 +577,8 @@ def _render_small_multiples(spec: SmallMultiplesSpec) -> str:
                 f'height="{max(row_h - 6, 4):.1f}" rx="2" fill="{color}" fill-opacity="0.9" />'
             )
             elements.append(
-                f'<text x="{x0 + 60 + bar_len:.1f}" y="{y + 11}" fill="{INK}" font-size="10" '
-                f'fill-opacity="0.7">{escape(_format_value(value, spec.label_suffix))}</text>'
+                f'<text class="chart-value" x="{x0 + 60 + bar_len:.1f}" y="{y + 11}" fill="{MUTED}" '
+                f'font-size="10">{escape(_format_value(value, spec.label_suffix))}</text>'
             )
     return (
         _svg_open(width, height, spec.title)

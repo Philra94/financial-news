@@ -1,0 +1,12 @@
+[Unit]
+Description=Financial News Morgenausgabe erstellen und überwachen
+After=docker.service
+Requires=docker.service
+OnFailure=financial-news-daily-failed.service
+
+[Service]
+Type=oneshot
+User=philipp
+WorkingDirectory=/opt/financial-news
+TimeoutStartSec=25min
+ExecStart=/usr/bin/bash /opt/financial-news/scripts/run-daily-pipeline.sh

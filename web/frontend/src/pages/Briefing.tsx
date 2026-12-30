@@ -1,63 +1,33 @@
 import { useEffect, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { useParams, useSearchParams } from 'react-router-dom'
 
-import { MarkdownRenderer } from '../components/MarkdownRenderer'
+import { ReportView } from '../components/ReportView'
 import { getBriefing } from '../lib/api'
-import { formatReadableDate } from '../lib/date'
 import type { BriefingResponse } from '../types'
 
 export function BriefingPage() {
   const { date = '' } = useParams()
+  const [params] = useSearchParams()
+  const version = params.get('version')
+
+  return <EditionPage date={date} key={`${date}:${version}`} version={version === null ? undefined : Number(version)} />
+}
+
+function EditionPage({ date, version }: { date: string; version?: number }) {
   const [briefing, setBriefing] = useState<BriefingResponse | null>(null)
-  const [language, setLanguage] = useState<'de' | 'en'>('de')
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState('')
 
   useEffect(() => {
-    if (!date) {
-      return
-    }
-    getBriefing(date)
-      .then((payload) => {
-        setBriefing(payload)
-        setLanguage(payload.default_language)
-      })
-      .catch((loadError) => {
-        setError(loadError instanceof Error ? loadError.message : 'Unable to load briefing.')
-      })
-  }, [date])
+    let active = true
+    getBriefing(date, version).then((payload) => {
+      if (active) setBriefing(payload)
+    }).catch((reason: Error) => {
+      if (active) setError(reason.message)
+    })
+    return () => { active = false }
+  }, [date, version])
 
-  if (error) {
-    return <p className="empty-state">{error}</p>
-  }
-
-  if (!briefing) {
-    return <p className="empty-state">Loading briefing...</p>
-  }
-
-  const selectedMarkdown = briefing.markdowns[language] ?? briefing.markdown
-
-  return (
-    <article>
-      <header className="article-chrome">
-        <div className="article-meta">
-          <span>{formatReadableDate(briefing.date)}</span>
-          {briefing.available_languages.length > 1 ? (
-            <div className="language-switch" aria-label="Briefing language">
-              {briefing.available_languages.map((option) => (
-                <button
-                  className={`language-switch__button ${language === option ? 'language-switch__button--active' : ''}`}
-                  key={option}
-                  onClick={() => setLanguage(option)}
-                  type="button"
-                >
-                  {option.toUpperCase()}
-                </button>
-              ))}
-            </div>
-          ) : null}
-        </div>
-      </header>
-      <MarkdownRenderer claims={briefing.claims} date={briefing.date} markdown={selectedMarkdown} />
-    </article>
-  )
+  if (error) return <p role="alert">{error}</p>
+  if (!briefing) return <p role="status">Ausgabe wird geladen …</p>
+  return <ReportView briefing={briefing} />
 }

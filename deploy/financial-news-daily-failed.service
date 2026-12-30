@@ -1,0 +1,6 @@
+[Unit]
+Description=Financial News · fehlende oder verspätete Morgenausgabe melden
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/logger --priority daemon.err --tag financial-news-daily "Morgenausgabe fehlgeschlagen oder verspätet. Details: journalctl -u financial-news-daily.service"

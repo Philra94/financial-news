@@ -12,6 +12,7 @@ web/frontend/dist/
 web/frontend/node_modules/
 .DS_Store
 .env
+compose.release.local.yml
 .local/
 .playwright-mcp/
 config/settings.local.json
@@ -23,3 +24,15 @@ data/reports/
 data/logs/
 data/pipeline_status.json
 !data/.gitkeep
+
+/config/settings.runtime.json
+/data/news.sqlite3*
+/data/filings.sqlite3*
+/data/filings-archives/
+/data/filings.lock
+/data/worker.lock
+/data/runtime-sources.json
+
+/data/morning-run.json
+/data/morning-run.lock
+/config/primary-sources.json

@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from agents.models import AppSettings, PipelineStatus
-from agents.paths import PIPELINE_STATUS_PATH, SETTINGS_LOCAL_PATH, SETTINGS_PATH, ensure_directories
+from agents.paths import PIPELINE_STATUS_PATH, SETTINGS_LOCAL_PATH, SETTINGS_PATH, SETTINGS_RUNTIME_PATH, ensure_directories
 from agents.storage import model_from_json, write_model
 
 
@@ -25,22 +25,30 @@ def effective_settings_path() -> str:
     return str(SETTINGS_PATH)
 
 
-def load_settings() -> AppSettings:
+def load_base_settings() -> AppSettings:
     ensure_directories()
     base_settings = model_from_json(SETTINGS_PATH, AppSettings)
     if base_settings is None:
         base_settings = AppSettings()
         save_settings(base_settings)
+    return base_settings
 
-    local_settings = model_from_json(SETTINGS_LOCAL_PATH, AppSettings)
-    if local_settings is None:
-        return base_settings
 
-    merged = _deep_merge(
-        base_settings.model_dump(mode="python"),
-        local_settings.model_dump(mode="python", exclude_unset=True),
-    )
+def load_settings() -> AppSettings:
+    merged = load_base_settings().model_dump(mode="python")
+    for path in (SETTINGS_RUNTIME_PATH, SETTINGS_LOCAL_PATH):
+        override = model_from_json(path, AppSettings)
+        if override is not None:
+            merged = _deep_merge(merged, override.model_dump(mode="python", exclude_unset=True))
     return AppSettings.model_validate(merged)
+
+
+def load_runtime_settings() -> AppSettings:
+    return model_from_json(SETTINGS_RUNTIME_PATH, AppSettings) or load_base_settings()
+
+
+def save_runtime_settings(settings: AppSettings) -> None:
+    write_model(SETTINGS_RUNTIME_PATH, settings)
 
 
 def save_settings(settings: AppSettings) -> None:

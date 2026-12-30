@@ -1,0 +1,31 @@
+{
+  "feeds": [
+    {"provider": "Federal Reserve", "url": "https://www.federalreserve.gov/feeds/press_all.xml"},
+    {"provider": "EZB", "url": "https://www.ecb.europa.eu/rss/press.html"}
+  ],
+  "notices": [
+    {
+      "provider": "The Kobeissi Letter",
+      "url": "https://x.com/kobeissiletter/status/2123789428862660980",
+      "title": "6 Billionen US-Dollar in 45 Tagen: KI-Blase oder Korrektur?",
+      "summary": "The Kobeissi Letter beziffert den Verlust an US-Börsenwert seit dem Hoch vom 6. Oktober auf rund 6 Billionen US-Dollar. Der Newsletter deutet den Ausverkauf als Korrektur und hält die Bewertungen bereits für pessimistischer, als es die Geschäftsaussichten rechtfertigen. Als Belastungen nennt er höhere KI-Investitionen, schwächere freie Cashflows und nachlassende Marktliquidität. Nvidia (NVDA) und AMD stehen in der Analyse für den Druck auf Halbleiteraktien. Der Börsengang von Anthropic (ANT) fällt in dieselbe Phase. Dass der Börsengang Liquidität aus dem übrigen Markt abzog, ist Kobeissis Erklärung. Die Verlustsumme ist seine Schätzung.",
+      "published_at": "2026-11-20T14:43:52Z",
+      "kind": "analysis",
+      "lead": true,
+      "focus_stocks": [
+        {"ticker": "NVDA", "name": "Nvidia", "reason": "Der Halbleiterwert steht im Zentrum von Kobeissis Analyse zum KI-Ausverkauf."},
+        {"ticker": "AMD", "name": "AMD", "reason": "Kobeissi hebt AMD neben Nvidia als besonders betroffenen Halbleiterwert hervor."}
+      ]
+    },
+    {
+      "provider": "Anthropic",
+      "url": "https://www.anthropic.com/news/ipo-close",
+      "title": "Anthropic bestätigt Abschluss des Börsengangs",
+      "summary": "Anthropic meldet am 20. November den Abschluss des Börsengangs zu 83 US-Dollar je Aktie. Die Aktie handelt seit dem 19. November unter ANT an der Nasdaq. Der Bruttoerlös des Börsengangs beträgt rund 93,5 Milliarden US-Dollar einschließlich der Erlöse verkaufender Altaktionäre. Die parallele Privatplatzierung über rund 26 Milliarden US-Dollar umfasste unter anderem AMD, Broadcom, Google, Micron, Microsoft, Nvidia und TSMC Partners.",
+      "published_at": "2026-11-20T12:41:01Z",
+      "focus_stocks": [
+        {"ticker": "ANT", "name": "Anthropic", "reason": "Der KI-Anbieter hat seinen Börsengang abgeschlossen und handelt seit dem 19. November an der Nasdaq."}
+      ]
+    }
+  ]
+}

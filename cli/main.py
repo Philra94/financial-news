@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 import asyncio
-import json
+import logging
 import time
-from datetime import UTC, datetime
+from datetime import date as calendar_date, datetime
+from pathlib import Path
+from typing import Annotated
+from zoneinfo import ZoneInfo
 
 import typer
 import uvicorn
@@ -14,8 +17,12 @@ from agents.analyzer import analyze_videos, load_analyses
 from agents.compiler import compile_briefing
 from agents.config import load_pipeline_status, load_settings, save_pipeline_status
 from agents.fetcher import fetch_latest_videos, load_fetched_videos
-from agents.paths import raw_day_dir, SETTINGS_PATH, ensure_directories
-from agents.pipeline import enqueue_pipeline_run, load_pipeline_job, process_next_pipeline_job, run_daily_pipeline
+from agents.paths import raw_day_dir, ensure_directories
+from agents.catalog import catalog
+from agents.pipeline import (
+    PipelineError, enqueue_pipeline_run, load_pipeline_job, process_next_catalog_job,
+    register_videos, run_daily_pipeline, worker_is_running, worker_lock,
+)
 from agents.researcher import (
     enqueue_research,
     list_jobs,
@@ -23,15 +30,50 @@ from agents.researcher import (
     process_next_job,
     research_claim_now,
 )
+from agents.briefing_schedule import BERLIN
+from agents.scheduled_report import monitor_morning_run
+from agents.source_status import report_worker_configuration
 from agents.storage import write_json
 from agents.transcriber import transcribe_videos
 
 app = typer.Typer(help="Local agentic financial news workflow.")
+filings_app = typer.Typer(help="Amtliche SEC- und Kongressmeldungen abrufen.")
+app.add_typer(filings_app, name="filings")
 console = Console()
 
 
+@filings_app.command("sync")
+def sync_filings(
+    source: Annotated[str, typer.Option(help="all, sec oder house")] = "all",
+    house_since: Annotated[str | None, typer.Option(help="House-Archiv ab YYYY-MM-DD")] = None,
+    watch: bool = False,
+) -> None:
+    from agents.filings_sync import sync
+
+    if source not in ("all", "sec", "house"):
+        raise typer.BadParameter("Erwartet all, sec oder house", param_hint="--source")
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    sync(source, calendar_date.fromisoformat(house_since) if house_since else None, watch=watch)
+
+
+@filings_app.command("seed-sec")
+def seed_filings(archives: list[Path]) -> None:
+    from agents.filings_sync import seed_archives
+
+    console.print(f"{seed_archives(archives)} Manager importiert.")
+
+
+@filings_app.command("import-senate")
+def import_senate_filing(html: Path, url: str, person: str, filed: str) -> None:
+    from agents.congress_filings import import_senate
+    from agents.filings import filings_store
+
+    number = import_senate(filings_store(), html.read_text(encoding="utf-8"), url, person, calendar_date.fromisoformat(filed))
+    console.print(f"{number} Zeilen aus dem eFD-Bericht gelesen.")
+
+
 def _today() -> str:
-    return datetime.now(UTC).date().isoformat()
+    return datetime.now(ZoneInfo(load_settings().schedule.timezone)).date().isoformat()
 
 
 @app.command()
@@ -40,6 +82,7 @@ def fetch(date: str = typer.Option(None, help="Target date in YYYY-MM-DD format.
     settings = load_settings()
     target_date = date or _today()
     videos = fetch_latest_videos(settings, target_date)
+    register_videos(target_date, videos)
     console.print(f"Fetched {len(videos)} videos for {target_date}.")
 
 
@@ -72,7 +115,9 @@ def transcribe(
     if model:
         settings.transcription.model = model
 
-    updated_videos = transcribe_videos(settings, target_date, videos, force=force)
+    with worker_lock():
+        updated_videos = transcribe_videos(settings, target_date, videos, force=force)
+        register_videos(target_date, updated_videos)
     existing_by_id = {video.video_id: video for video in load_fetched_videos(target_date)}
     for video in updated_videos:
         existing_by_id[video.video_id] = video
@@ -116,25 +161,26 @@ def worker(
     watch: bool = typer.Option(True, "--watch/--once", help="Continuously watch the jobs queue."),
     poll_interval: int = typer.Option(2, help="Polling interval in seconds."),
 ) -> None:
-    settings = load_settings()
-    status = load_pipeline_status()
-    status.worker_running = True
-    save_pipeline_status(status)
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     try:
-        if watch:
+        with worker_lock():
+            catalog().recover_interrupted()
+            status = load_pipeline_status()
+            status.active_pipeline_job_id = None
+            save_pipeline_status(status)
             while True:
-                pipeline_job = process_next_pipeline_job(settings)
-                research_job = None if pipeline_job is not None else asyncio.run(process_next_job(settings))
-                if pipeline_job is None and research_job is None:
+                settings = load_settings()
+                report_worker_configuration(settings)
+                job = process_next_catalog_job(settings)
+                if job is None:
+                    job = asyncio.run(process_next_job(settings))
+                if not watch:
+                    return
+                if job is None:
                     time.sleep(poll_interval)
-        else:
-            pipeline_job = process_next_pipeline_job(settings)
-            if pipeline_job is None:
-                asyncio.run(process_next_job(settings))
-    finally:
-        status = load_pipeline_status()
-        status.worker_running = False
-        save_pipeline_status(status)
+    except PipelineError as exc:
+        console.print(str(exc), style="red")
+        raise typer.Exit(1) from exc
 
 
 @app.command()
@@ -150,7 +196,7 @@ def status() -> None:
     table.add_column("Value")
     table.add_row("Last run date", pipeline_status.last_run_date or "-")
     table.add_row("Last run at", pipeline_status.last_run_at.isoformat() if pipeline_status.last_run_at else "-")
-    table.add_row("Worker running", "yes" if pipeline_status.worker_running else "no")
+    table.add_row("Worker running", "yes" if worker_is_running() else "no")
     table.add_row("Active manual run", pipeline_status.active_pipeline_job_id or "-")
     table.add_row("Jobs queued", str(sum(1 for job in list_jobs() if job.status == "queued")))
     console.print(table)
@@ -186,10 +232,30 @@ def result_cmd(
 
 
 @app.command("run-queue")
-def queue_pipeline_run(date: str = typer.Option(None, help="Date to run in YYYY-MM-DD format.")) -> None:
+def queue_pipeline_run(
+    date: str = typer.Option(None, help="Date to run in YYYY-MM-DD format."),
+    scheduled: bool = typer.Option(False, help="Reuse an already successful run for this day."),
+) -> None:
     target_date = date or _today()
-    job = enqueue_pipeline_run(target_date)
+    job = enqueue_pipeline_run(target_date, scheduled=scheduled)
     console.print(f"Queued pipeline run {job.id}.")
+
+
+@app.command("run-scheduled")
+def run_scheduled(
+    date: str = typer.Option(None, help="Berichtstag in Berliner Zeit."),
+    timeout: int = typer.Option(1200, min=1, help="Maximale Wartezeit in Sekunden."),
+) -> None:
+    target = date or datetime.now(BERLIN).date().isoformat()
+    try:
+        result = monitor_morning_run(target, timeout_seconds=timeout)
+    except (PipelineError, ValueError) as exc:
+        console.print(str(exc), style="red")
+        raise typer.Exit(1) from exc
+    console.print(f"Morgenausgabe {result.date} · Version {result.version} veröffentlicht.")
+    if result.status == "late":
+        console.print(result.error, style="yellow")
+        raise typer.Exit(1)
 
 
 @app.command("run-result")
