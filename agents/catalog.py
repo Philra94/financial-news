@@ -222,6 +222,14 @@ CREATE TABLE IF NOT EXISTS editions (
     payload TEXT NOT NULL,
     PRIMARY KEY(date, version)
 );
+CREATE TABLE IF NOT EXISTS chat_reports (
+    id TEXT PRIMARY KEY,
+    published_at TEXT NOT NULL,
+    title TEXT NOT NULL,
+    summary TEXT NOT NULL,
+    markdown TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS chat_reports_recent ON chat_reports(published_at DESC);
 CREATE TABLE IF NOT EXISTS migrations (name TEXT PRIMARY KEY);
 """
 

@@ -406,7 +406,9 @@ def _materialize_subanalysis_charts(
             )
 
         critic = RunnerChartCritic(_factory, review_root, slug_prefix=slug)
-        review = lambda spec: review_chart(spec, critic, max_rounds=2)
+
+        def review(spec):
+            return review_chart(spec, critic, max_rounds=2)
     try:
         return materialize_chart_markdown(
             markdown,

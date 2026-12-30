@@ -211,13 +211,19 @@ def run_daily_pipeline(settings: AppSettings, date_str: str, *, job: CatalogJob 
     note("Leitindizes", indices.message)
     partial = partial or indices.incomplete
 
+    previous_days = db.previous_editions(date_str, limit=7)
+    previous = db.editions_for_day(date_str) + previous_days
+    previous_cutoff = max(
+        (item.cutoff for item in previous if item.cutoff < cutoff and item.model and not item.article_markdown),
+        default=None,
+    )
     filing_items = []
     filing_sources = []
     try:
         store = filings_store()
         filing_cutoff = now() if day == today else cutoff
         earlier = []
-        for previous_day in [date_str] + [edition.date for edition in db.previous_editions(date_str, limit=7)]:
+        for previous_day in [date_str] + [edition.date for edition in previous_days]:
             for edition in db.editions_for_day(previous_day):
                 earlier.extend(event.at for event in edition.events if event.stage == "Filings-Stichtag")
                 if any(event.stage == "Filings" and "Meldungen für diese Ausgabe." in event.message
@@ -299,15 +305,21 @@ def run_daily_pipeline(settings: AppSettings, date_str: str, *, job: CatalogJob 
     headline = None
     actual_model = None
     if editorial_evidence:
+        findings = []
         try:
             headline, items, sentiment, suggested_stocks = summarize(
                 settings, date_str, editorial_evidence, cutoff=cutoff.astimezone(zone),
                 coverage=coverage, required_lead=primary.required_lead,
                 focus_candidates=focus_candidates if day == today else None, chart=chart,
+                previous_cutoff=previous_cutoff.astimezone(zone) if previous_cutoff else None,
+                findings=findings,
                 source_status=[f"{event.stage} · {event.message}" for event in events],
             )
         except Exception as exc:
             logger.warning("Summarizer fehlgeschlagen (%s)", type(exc).__name__)
+        for finding in findings:
+            note("Belegprüfung", finding)
+        partial = partial or bool(findings)
         if items:
             actual_model = summarizer_model(settings)
             note("Redaktion", f"Morgenbriefing mit {len(items)} belegten Absätzen und {actual_model} erstellt.")

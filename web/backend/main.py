@@ -5,6 +5,7 @@ import binascii
 import os
 import re
 import secrets
+from contextlib import asynccontextmanager
 from datetime import date
 from pathlib import Path
 from typing import Callable
@@ -14,13 +15,25 @@ from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from starlette.routing import Route
+
 from agents.catalog import catalog
 from agents.paths import FRONTEND_DIST_DIR, REPORTS_DIR, ensure_directories, report_charts_dir
-from web.backend.routers import briefings, filings, research, settings, sources, status, videos
+from web.backend import news_mcp
+from web.backend.routers import briefings, filings, reports, research, settings, sources, status, videos
 
 ensure_directories()
 
-app = FastAPI(title="Financial News")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    async with news_mcp.server.session_manager.run():
+        yield
+
+
+app = FastAPI(title="Financial News", lifespan=lifespan)
+# Dispatch the exact SDK path without a trailing-slash redirect on JSON-RPC POSTs.
+app.router.routes.append(Route("/mcp", endpoint=news_mcp.http_app))
 
 
 @app.middleware("http")
@@ -29,7 +42,7 @@ async def protect_app(request: Request, call_next: Callable) -> Response:
         origin = request.headers.get("origin")
         if origin and urlsplit(origin).netloc.lower() != request.headers.get("host", "").lower():
             return JSONResponse({"detail": "Anfragen müssen von dieser Anwendung kommen."}, status_code=403)
-    if request.url.path != "/healthz":
+    if request.url.path not in ("/healthz", "/mcp"):
         password = os.getenv("FINNEWS_HTTP_PASSWORD")
         if password or os.getenv("FINNEWS_REQUIRE_AUTH") == "1":
             if not password:
@@ -47,13 +60,14 @@ async def protect_app(request: Request, call_next: Callable) -> Response:
                 )
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
-    if request.url.path.startswith("/api/"):
+    if request.url.path.startswith("/api/") or request.url.path == "/mcp":
         response.headers["Cache-Control"] = "no-store"
     return response
 
 
 app.include_router(briefings.router)
 app.include_router(filings.router)
+app.include_router(reports.router)
 app.include_router(research.router)
 app.include_router(settings.router)
 app.include_router(sources.router)

@@ -16,6 +16,7 @@ dependencies = [
   "google-api-python-client",
   "httpx",
   "markdown",
+  "mcp>=1.30,<2",
   "pydantic>=2.8",
   "pypdf>=6,<7",
   "python-dateutil",

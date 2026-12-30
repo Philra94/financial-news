@@ -3,6 +3,7 @@ fastapi==0.164.0
 google-api-python-client==2.202.0
 httpx==0.28.1
 markdown==3.11.3
+mcp==1.30.0
 playwright==1.65.2
 pydantic==2.14.3
 pypdf==6.21.4

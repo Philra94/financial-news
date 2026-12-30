@@ -290,10 +290,13 @@ export function ReportView({ briefing }: { briefing: BriefingResponse }) {
   const sources = new Map(edition?.evidence.map((source) => [source.id, source]))
   const assessments = edition?.items.filter((item) => item.kind === 'assessment') ?? []
   const indices = edition?.evidence.filter((source) => source.kind === 'index') ?? []
-  const leadTimestamp = edition?.headline
-    ? Math.max(...(assessments[0]?.evidence_ids ?? []).map((id) => Date.parse(sources.get(id)?.data_as_of ?? ''))
-        .filter(Number.isFinite))
-    : -Infinity
+  const leadDates = (assessments[0]?.evidence_ids ?? [])
+    .map((id) => sources.get(id)?.data_as_of)
+    .filter((value): value is string => !!value && Number.isFinite(Date.parse(value)))
+    .sort((a, b) => Date.parse(b) - Date.parse(a))
+  const leadDate = edition?.headline && leadDates[0]
+  const chart = edition?.chart
+  const chartIndex = assessments.findIndex((item) => item.evidence_ids.some((id) => chart?.evidence_ids.includes(id)))
   const market = (edition?.items ?? []).flatMap((item) => {
     if (item.kind === 'assessment') return []
     return item.evidence_ids.flatMap((id) => {
@@ -332,6 +335,16 @@ export function ReportView({ briefing }: { briefing: BriefingResponse }) {
     capitalCoverage[coverage.capital_iq],
   ].filter(Boolean).join(' · ') : null
 
+  const figure = chart?.url ? (
+    <figure className="briefing-figure" aria-label={chart.title ?? undefined}>
+      <img src={chart.url} alt={chart.description} />
+      <figcaption className="minor-text">
+        {chart.caption}
+        <BriefingCitations ids={chart.evidence_ids} sources={sources} onSelect={showSource} />
+      </figcaption>
+    </figure>
+  ) : null
+
   const archiveLink = (version: number) => `/briefing/${briefing.date}?version=${version}`
 
   return (
@@ -340,9 +353,10 @@ export function ReportView({ briefing }: { briefing: BriefingResponse }) {
       <div className="control-row report-meta">
         <time dateTime={briefing.date}>{formatReadableDate(briefing.date)}</time>
         {edition ? <span>Datenstand {formatDateTime(edition.cutoff)}</span> : null}
-        {Number.isFinite(leadTimestamp) ? <span>Jüngster Beleg zur Titelgeschichte {formatDateTime(new Date(leadTimestamp).toISOString())}</span> : null}
+        {leadDate ? <span>Jüngster Beleg zur Titelgeschichte {leadDate.length === 10
+          ? formatReadableDate(leadDate) : formatDateTime(leadDate)}</span> : null}
         {stamp?.kind === 'morning' || stamp?.kind === 'supplement' ? <strong>{editionLabel(stamp)}</strong> : null}
-        {edition?.quality === 'partial' && !coverageText ? <strong>Teilweise Quellenabdeckung</strong> : null}
+        {edition?.quality === 'partial' ? <strong>Teilweise Quellenabdeckung</strong> : null}
       </div>
       {coverageText ? <p className="minor-text">{coverageText}</p> : null}
       {newestSupplement ? <p className="minor-text"><Link to={archiveLink(newestSupplement.version)}>{editionLabel(newestSupplement)}</Link></p> : null}
@@ -393,6 +407,7 @@ export function ReportView({ briefing }: { briefing: BriefingResponse }) {
                     <BriefingCitations ids={item.evidence_ids} sources={sources} onSelect={showSource} />
                   </section>
                   {index === 0 && indices.length > 0 ? <IndexCloses indices={indices} onSelect={showSource} /> : null}
+                  {index === chartIndex ? figure : null}
                 </Fragment>
               ))}
               {edition.filing_items?.length ? (
@@ -407,6 +422,7 @@ export function ReportView({ briefing }: { briefing: BriefingResponse }) {
                   <Link to="/filings">Zum Filings-Tracker</Link>
                 </section>
               ) : null}
+              {chartIndex === -1 ? figure : null}
               {edition.stock_focus?.length ? (
                 <StocksInFocus stocks={edition.stock_focus} chart={edition.chart} sources={sources} onSelect={showSource} />
               ) : null}
@@ -435,16 +451,6 @@ export function ReportView({ briefing }: { briefing: BriefingResponse }) {
                   </div>
                 )) : <p className="minor-text">Für diese Ausgabe sind keine Kanalperspektiven erfasst.</p>}
               </section>
-              {edition.chart?.url ? (
-                <figure className="briefing-figure">
-                  <img src={edition.chart.url} alt={edition.chart.description} />
-                  <figcaption>
-                    <button className="briefing-source-link" onClick={() => showSource(edition.chart?.evidence_ids[0] ?? null)} type="button">
-                      Belege zum Kursvergleich
-                    </button>
-                  </figcaption>
-                </figure>
-              ) : null}
               {market.length > 0 ? (
                 <section className="briefing-market" aria-labelledby="briefing-market-title">
                   <h2 id="briefing-market-title">Marktstand</h2>

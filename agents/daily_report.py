@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from textwrap import wrap
+from time import monotonic
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -17,8 +18,9 @@ from agents.catalog import (
     Catalog, ChannelSentiment, Evidence, ReportChart, ReportItem, ReportSentiment, SentimentNote,
     StockFocus, StockMention, VideoDetail,
 )
+from agents.editorial_checks import source_problem
 from agents.models import AppSettings, SourceVideo, YouTubeChannel
-from agents.prompts_loader import render_prompt
+from agents.prompts_loader import load_prompt, render_prompt
 
 CODEX_MODEL = "gpt-6.2-sol"
 CODEX_REASONING_EFFORT = "high"
@@ -280,14 +282,19 @@ def summarize(
     settings: AppSettings, day: str, evidence: list[Evidence], *,
     cutoff: datetime, coverage: dict[str, ChannelCoverage], required_lead: str | None = None,
     focus_candidates: list[StockFocus] | None = None, chart: ReportChart | None = None,
-    source_status: list[str] | None = None,
+    source_status: list[str] | None = None, previous_cutoff: datetime | None = None,
+    findings: list[str] | None = None,
 ) -> tuple[str, list[ReportItem], ReportSentiment, list[StockFocus]]:
     known = {item.id: item for item in evidence}
+    issues = findings if findings is not None else []
     prompt = render_prompt(
         "summarize_edition.md",
         day=day,
         cutoff=cutoff.isoformat(timespec="minutes"),
         required_lead=required_lead or "keiner",
+        previous_cutoff=previous_cutoff.isoformat(timespec="minutes") if previous_cutoff else "unbekannt",
+        filing_guidance=load_prompt("filing_guidance.md") if any(e.kind == "filing" for e in evidence)
+        else "Für diese Ausgabe liegen keine Filings vor. Lasse die Rubrik aus.",
         channels=json.dumps(
             [
                 {"channel_id": channel_id, "name": channel.name, "latest_video_id": channel.latest_video_id}
@@ -302,26 +309,39 @@ def summarize(
         chart=json.dumps(chart.model_dump(exclude_none=True, exclude={"points"}) if chart else None, ensure_ascii=False),
         source_status=json.dumps(source_status or [], ensure_ascii=False),
     )
-    response = _complete(prompt, summarizer_model(settings), settings.agent.research_timeout_seconds)
-    result = SummaryOutput.model_validate_json(response)
-    lead_ids = set(result.lead.evidence_ids)
-    if not lead_ids <= known.keys() or (required_lead and required_lead not in lead_ids):
-        raise ValueError("Für den Einstieg fehlen gültige oder vorgegebene Primärbelege")
+    # A rejected lead may be rewritten once within the existing worker time budget.
+    timeout = settings.agent.research_timeout_seconds
+    deadline = monotonic() + timeout
+    for attempt in range(2):
+        response = _complete(prompt, summarizer_model(settings), timeout)
+        result = SummaryOutput.model_validate_json(response)
+        problem = source_problem(f"{result.headline} {result.lead.text}", result.lead.evidence_ids, known)
+        if required_lead and required_lead not in result.lead.evidence_ids:
+            problem = "Für den Einstieg fehlen vorgegebene Primärbelege"
+        if not problem:
+            break
+        issues.append(f"Einstieg verworfen. {problem}.")
+        timeout = int(deadline - monotonic())
+        if attempt or timeout < 30:
+            raise ValueError(problem)
+        prompt += f"\n\nRedaktionelle Korrektur zum Einstieg. {problem}. Wähle eine belegte Fassung."
 
-    paragraphs = [(None, result.lead)]
-    paragraphs.extend((section.heading, section) for section in result.sections)
-    items = [
-        ReportItem(
-            kind="assessment", text=paragraph.text, heading=heading,
-            evidence_ids=list(dict.fromkeys(paragraph.evidence_ids)),
-        )
-        for heading, paragraph in paragraphs
-        if set(paragraph.evidence_ids) <= known.keys()
-    ]
+    items = [ReportItem(
+        kind="assessment", text=result.lead.text, evidence_ids=list(dict.fromkeys(result.lead.evidence_ids)),
+    )]
+    for index, section in enumerate(result.sections, 1):
+        problem = source_problem(f"{section.heading} {section.text}", section.evidence_ids, known)
+        if problem:
+            issues.append(f"Abschnitt {index} ausgelassen. {problem}.")
+            continue
+        items.append(ReportItem(
+            kind="assessment", text=section.text, heading=section.heading,
+            evidence_ids=list(dict.fromkeys(section.evidence_ids)),
+        ))
 
     sentiment = unassessed_sentiment(coverage, evidence)
     market = result.market_sentiment
-    if market and set(market.evidence_ids) <= known.keys():
+    if market and not source_problem(market.text, market.evidence_ids, known):
         sentiment.market = SentimentNote(text=market.text, evidence_ids=list(dict.fromkeys(market.evidence_ids)))
 
     latest_ids = {}
@@ -332,7 +352,8 @@ def summarize(
     for channel in sentiment.channels:
         evaluation = evaluations.get(channel.channel_id)
         possible = latest_ids.get(coverage[channel.channel_id].latest_video_id, set())
-        if evaluation and set(evaluation.evidence_ids) <= possible:
+        if (evaluation and set(evaluation.evidence_ids) <= possible
+                and not source_problem(evaluation.text, evaluation.evidence_ids, known)):
             channel.text = evaluation.text
             channel.evidence_ids = list(dict.fromkeys(evaluation.evidence_ids))
 
@@ -347,7 +368,7 @@ def _validated_stocks(stocks: list[SummaryStock], known: dict[str, Evidence]) ->
     stock_focus = {}
     for stock in stocks:
         ids = list(dict.fromkeys(stock.evidence_ids))
-        if not set(ids) <= known.keys():
+        if source_problem(stock.reason, ids, known):
             continue
         ticker = re.compile(rf"(?<!\w){re.escape(stock.ticker)}(?!\w)")
         name = re.compile(rf"(?<!\w){re.escape(stock.name)}(?!\w)", re.IGNORECASE)
@@ -366,7 +387,8 @@ def _validated_stocks(stocks: list[SummaryStock], known: dict[str, Evidence]) ->
 def fallback_items(evidence: list[Evidence]) -> list[ReportItem]:
     selected = {}
     for item in evidence:
-        selected.setdefault(item.video_id or item.id, item)
+        if not source_problem(item.excerpt, [item.id], {item.id: item}):
+            selected.setdefault(item.video_id or item.id, item)
     return [
         ReportItem(kind="assessment", text=item.excerpt, evidence_ids=[item.id])
         for item in list(selected.values())[:5]

@@ -547,6 +547,7 @@ button.claim-inline__chip {
 
 .archive-tabs {
   display: inline-flex;
+  flex-wrap: wrap;
   gap: 0.35rem;
   margin-top: 1.2rem;
   padding: 0.22rem;
@@ -571,7 +572,7 @@ button.claim-inline__chip {
 }
 
 .archive-tab--active {
-  background: var(--panel);
+  background: var(--blue-wash);
   color: var(--ink);
 }
 
@@ -1019,3 +1020,23 @@ button.claim-inline__chip {
   .video-archive { grid-template-columns: 1fr; gap: 13px; }
   .top-nav { gap: 0 14px; }
 }
+
+.special-report, .special-link { overflow-wrap: anywhere; }
+.special-link {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .15rem 1rem;
+  padding: .65rem 0;
+  margin: 1rem 0;
+  border-block: 1px solid var(--fog);
+  font-size: .94rem;
+}
+.special-link strong { color: var(--cyan); }
+.special-report .editorial-markdown { font-size: 1.06rem; line-height: 1.68; }
+.special-report .editorial-markdown h2 { margin-top: 1.8rem; }
+
+@media (max-width: 470px) {
+  .archive-tabs { border-radius: .75rem; }
+  .archive-tab { padding-inline: .5rem; font-size: .72rem; letter-spacing: .02em; }
+}
+.archive-item__body { min-width: 0; overflow-wrap: anywhere; }

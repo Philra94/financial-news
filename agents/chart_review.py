@@ -10,7 +10,6 @@ from pydantic import BaseModel, Field
 
 from agents.charts import (
     ChartSpec,
-    parse_chart_spec,
     render_chart_svg,
     validate_overflow,
 )

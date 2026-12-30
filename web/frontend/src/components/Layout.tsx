@@ -12,7 +12,7 @@ const sections = [
 
 export function Layout({ children }: { children: ReactNode }) {
   const { pathname } = useLocation()
-  const briefing = pathname === '/' || pathname.startsWith('/briefing/')
+  const briefing = pathname === '/' || pathname.startsWith('/briefing/') || pathname.startsWith('/reports/')
   return (
     <div className="site-shell">
       <header className={briefing ? 'masthead masthead--briefing' : 'masthead'}>

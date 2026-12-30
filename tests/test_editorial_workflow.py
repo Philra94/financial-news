@@ -609,3 +609,41 @@ def test_public_youtube_feed_verifies_channel_and_uses_recent_videos():
         result = fetcher._public_feed(client, channel, CLOCK - timedelta(days=1), CLOCK, 5)
     assert [item.video_id for item in result] == ["same-channel"]
     assert result[0].channel_name == channel.name
+
+
+def test_editorial_checks_retry_risky_lead_and_record_omissions(monkeypatch):
+    clip = Evidence(
+        id="clip", kind="video", provider="Kanal", title="Markt",
+        video_id="v1", url="https://example.org", excerpt="Ein Hackerangriff wird vermutet.",
+    )
+    other = clip.model_copy(update={"id": "clip2", "video_id": "v2"})
+    primary = clip.model_copy(update={
+        "id": "confirmed", "kind": "primary", "video_id": None, "excerpt": "Neue Geschäftszahlen.",
+    })
+    prompts = []
+
+    def complete(prompt, *_):
+        prompts.append(prompt)
+        return json.dumps({
+            "headline": "Hackerangriff" if len(prompts) == 1 else "Geschäftszahlen veröffentlicht",
+            "lead": {"text": "Neue Zahlen.", "evidence_ids": ["confirmed", "clip"]},
+            "sections": [
+                {"heading": "Analyse", "text": "Im Video heißt es …", "evidence_ids": ["clip", "clip2"]},
+                {"heading": "Angriff", "text": "Hackerangriff bestätigt.", "evidence_ids": ["clip"]},
+                {"heading": "Ausblick", "text": "Schätzung.", "evidence_ids": ["unknown"]},
+            ],
+            "market_sentiment": None, "channel_sentiment": [], "focus_stocks": [],
+        })
+
+    monkeypatch.setattr(daily_report, "_complete", complete)
+    findings = []
+    headline, items, _, _ = daily_report.summarize(
+        AppSettings(), DAY, [clip, other, primary], cutoff=CLOCK, coverage={},
+        previous_cutoff=CLOCK - timedelta(days=1), findings=findings,
+    )
+    assert len(prompts) == 2 and "Redaktionelle Korrektur" in prompts[1]
+    assert "2026-11-17T06:00" in prompts[0] and "Fondsübergreifender Vergleich" not in prompts[0]
+    assert headline == "Geschäftszahlen veröffentlicht" and len(items) == 1
+    assert len(findings) == 4
+    assert not daily_report.fallback_items([clip])
+    assert daily_report.fallback_items([primary])

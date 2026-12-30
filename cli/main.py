@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import time
 from datetime import date as calendar_date, datetime
@@ -18,7 +17,7 @@ from agents.analyzer import analyze_videos, load_analyses
 from agents.compiler import compile_briefing
 from agents.config import load_pipeline_status, load_settings, save_pipeline_status
 from agents.fetcher import fetch_latest_videos, load_fetched_videos
-from agents.paths import raw_day_dir, SETTINGS_PATH, ensure_directories
+from agents.paths import raw_day_dir, ensure_directories
 from agents.catalog import catalog
 from agents.pipeline import (
     PipelineError, enqueue_pipeline_run, load_pipeline_job, process_next_catalog_job,

@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 
 import { ReportView } from '../components/ReportView'
-import { ApiError, getLatestBriefing, getStatus, queuePipelineRun } from '../lib/api'
+import { ApiError, getLatestBriefing, getSpecialReports, getStatus, queuePipelineRun } from '../lib/api'
 import { formatDateTime, formatReadableDate, todayInBerlin } from '../lib/date'
-import type { BriefingResponse, PipelineJob, StatusResponse } from '../types'
+import type { BriefingResponse, PipelineJob, SpecialReportLink, StatusResponse } from '../types'
 
 const states: Record<PipelineJob['status'], string> = {
   queued: 'In Warteschlange',
@@ -21,6 +21,7 @@ const morningStates = {
 } as const
 
 export function Home() {
+  const [special, setSpecial] = useState<SpecialReportLink>()
   const [briefing, setBriefing] = useState<BriefingResponse | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
@@ -48,6 +49,9 @@ export function Home() {
 
   useEffect(() => {
     let active = true
+    getSpecialReports(1).then(([latest]) => {
+      if (active) setSpecial(latest)
+    }).catch(() => { /* Keep the daily report available independently. */ })
     getLatestBriefing().then((payload) => {
       if (!active) return
       setBriefing(payload)
@@ -96,6 +100,13 @@ export function Home() {
           {morning.version ? <> · <Link to={`/briefing/${morning.date}?version=${morning.version}`}>Ausgabe öffnen</Link></> : null}
           {morning.error ? ` · ${morning.error}` : ''}
         </p>
+      ) : null}
+      {special ? (
+        <aside className="special-link">
+          <strong>Sonderreport · {formatDateTime(special.published_at)}</strong>
+          <Link to={`/reports/${special.id}`}>{special.title}</Link>
+          <Link to="/archive?tab=reports">Alle Sonderreports</Link>
+        </aside>
       ) : null}
       {loadError ? <p role="alert">{loadError}</p> : null}
       {briefing ? <ReportView briefing={briefing} key={`${briefing.date}-${briefing.edition?.version}`} /> : (

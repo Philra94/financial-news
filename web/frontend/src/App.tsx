@@ -8,6 +8,7 @@ import { FilingsPage } from './pages/Filings'
 import { Home } from './pages/Home'
 import { SettingsPage } from './pages/Settings'
 import { SourcesPage } from './pages/Sources'
+import { SpecialReportPage } from './pages/SpecialReport'
 import { VideosPage } from './pages/Videos'
 
 function App() {
@@ -20,6 +21,7 @@ function App() {
           <Route element={<VideosPage />} path="/videos/:videoId?" />
           <Route element={<FilingsPage />} path="/filings" />
           <Route element={<SourcesPage />} path="/sources" />
+          <Route element={<SpecialReportPage />} path="/reports/:id" />
           <Route element={<BriefingPage />} path="/briefing/:date" />
           <Route element={<ClaimResearchPage />} path="/claim/:date/:claimId" />
           <Route element={<SettingsPage />} path="/settings" />

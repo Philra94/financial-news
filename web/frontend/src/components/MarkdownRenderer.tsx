@@ -1,5 +1,5 @@
 import { Children } from 'react'
-import ReactMarkdown from 'react-markdown'
+import ReactMarkdown, { defaultUrlTransform } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 
 import type { Claim } from '../types'
@@ -9,6 +9,7 @@ type MarkdownRendererProps = {
   markdown: string
   claims: Claim[]
   date: string
+  restricted?: boolean
 }
 
 const CLAIM_PATTERN = /\[\[(?:claim:)?(claim-[^|\]]+)\|([^\]]+)\]\]/g
@@ -17,7 +18,7 @@ function normalizeClaims(markdown: string): string {
   return markdown.replace(CLAIM_PATTERN, (_match, claimId: string, text: string) => `[${text}](claim://${claimId})`)
 }
 
-export function MarkdownRenderer({ markdown, claims, date }: MarkdownRendererProps) {
+export function MarkdownRenderer({ markdown, claims, date, restricted = false }: MarkdownRendererProps) {
   const claimMap = new Map(claims.map((claim) => [claim.id, claim]))
 
   return (
@@ -25,6 +26,11 @@ export function MarkdownRenderer({ markdown, claims, date }: MarkdownRendererPro
       <ReactMarkdown
         components={{
           a({ href, children }) {
+            if (restricted) {
+              return href && /^https:\/\//i.test(href)
+                ? <a href={href} rel="noreferrer noopener" target="_blank">{children}</a>
+                : <span>{children}</span>
+            }
             if (href?.startsWith('claim://')) {
               const claimId = href.replace('claim://', '')
               const claim = claimMap.get(claimId)
@@ -43,6 +49,7 @@ export function MarkdownRenderer({ markdown, claims, date }: MarkdownRendererPro
             )
           },
           img({ alt, src, title }) {
+            if (restricted) return alt || null
             return <img alt={alt ?? ''} className="editorial-markdown__image" loading="lazy" src={src} title={title} />
           },
           table({ children }) {
@@ -54,9 +61,10 @@ export function MarkdownRenderer({ markdown, claims, date }: MarkdownRendererPro
           },
         }}
         remarkPlugins={[remarkGfm]}
-        urlTransform={(url) => url}
+        skipHtml={restricted}
+        urlTransform={(url) => !restricted && url.startsWith('claim://') ? url : defaultUrlTransform(url)}
       >
-        {normalizeClaims(markdown)}
+        {restricted ? markdown : normalizeClaims(markdown)}
       </ReactMarkdown>
     </div>
   )

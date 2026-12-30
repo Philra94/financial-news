@@ -15,6 +15,8 @@ import type {
   ResearchResult,
   StatusResponse,
   SourceStatus,
+  SpecialReport,
+  SpecialReportLink,
   VideoDetail,
   VideoEntry,
 } from '../types'
@@ -164,4 +166,12 @@ export function getFilingTrades(query: URLSearchParams, signal: AbortSignal): Pr
 
 export function getPendingFilings(offset: number, signal: AbortSignal): Promise<FilingPendingReport[]> {
   return request(`/filings/pending?offset=${offset}`, { signal })
+}
+
+export function getSpecialReports(limit?: number): Promise<SpecialReportLink[]> {
+  return request<SpecialReportLink[]>(limit ? `/reports?limit=${limit}` : '/reports')
+}
+
+export function getSpecialReport(id: string): Promise<SpecialReport> {
+  return request<SpecialReport>(`/reports/${encodeURIComponent(id)}`)
 }

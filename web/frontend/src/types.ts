@@ -377,3 +377,12 @@ export type FilingTrade = {
 export type FilingsOverview = { managers: FilingManager[]; sources: FilingSource[] }
 export type FilingTrades = { total: number; trades: FilingTrade[] }
 export type FilingPendingReport = { filed: string; url: string }
+
+export type SpecialReportLink = {
+  id: string
+  title: string
+  summary: string
+  published_at: string
+}
+
+export type SpecialReport = SpecialReportLink & { markdown: string }
