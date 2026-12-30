@@ -17,13 +17,15 @@ dependencies = [
   "httpx",
   "markdown",
   "pydantic>=2.8",
+  "pypdf>=6,<7",
   "python-dateutil",
   "python-slugify",
   "pyyaml",
   "rich",
   "typer>=0.12",
   "uvicorn[standard]",
-  "yt-dlp",
+  "websockets>=15,<16",
+  "yt-dlp[default]",
   "youtube-transcript-api",
 ]
 
@@ -40,12 +42,14 @@ financial-news = "cli.main:app"
 [tool.setuptools]
 packages = [
   "agents",
-  "agents.skills",
   "cli",
   "web",
   "web.backend",
   "web.backend.routers",
 ]
+
+[tool.setuptools.package-data]
+agents = ["prompts/*.md"]
 
 [tool.ruff]
 line-length = 100

@@ -1,16 +1,28 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import UTC, datetime, time, timedelta
 import re
+from xml.etree import ElementTree
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+import httpx
 from googleapiclient.discovery import build
 
+from agents.catalog import valid_video_id
 from agents.models import AppSettings, SourceVideo, YouTubeChannel
 from agents.paths import raw_day_dir
 from agents.storage import read_json, write_json
 from agents.transcriber import transcribe_source_video
 from agents.youtube_channels import resolve_youtube_channel
+
+_YOUTUBE_CHANNEL_ID = re.compile(r"UC[A-Za-z0-9_-]{22}")
+_FEED_NS = {
+    "atom": "http://www.w3.org/2005/Atom",
+    "yt": "http://www.youtube.com/xml/schemas/2015",
+    "media": "http://search.yahoo.com/mrss/",
+}
+
 
 _DURATION_RE = re.compile(
     r"^P(?:(?P<days>\d+)D)?(?:T(?:(?P<hours>\d+)H)?(?:(?P<minutes>\d+)M)?(?:(?P<seconds>\d+)S)?)?$"
@@ -90,13 +102,88 @@ def _resolved_fetch_channel(youtube: object, channel: YouTubeChannel) -> tuple[s
     )
 
 
-def fetch_latest_videos(settings: AppSettings, date_str: str) -> list[SourceVideo]:
+def _public_feed(
+    client: httpx.Client, channel: YouTubeChannel, start: datetime, cutoff: datetime, limit: int,
+) -> list[SourceVideo]:
+    if not _YOUTUBE_CHANNEL_ID.fullmatch(channel.id):
+        raise ValueError("Für den öffentlichen YouTube-Feed ist eine UC-Kanal-ID erforderlich.")
+    with client.stream(
+        "GET", "https://www.youtube.com/feeds/videos.xml", params={"channel_id": channel.id},
+    ) as response:
+        response.raise_for_status()
+        payload = bytearray()
+        for chunk in response.iter_bytes():
+            payload.extend(chunk)
+            if len(payload) > 512_000:
+                raise ValueError("Der YouTube-Feed ist zu groß.")
+    if b"<!DOCTYPE" in payload.upper():
+        raise ValueError("Unerwarteter XML-Dokumenttyp im YouTube-Feed.")
+    root = ElementTree.fromstring(payload)
+    if root.tag != "{http://www.w3.org/2005/Atom}feed":
+        raise ValueError("YouTube hat keinen öffentlichen Kanalfeed geliefert.")
+    feed_channel = root.findtext("yt:channelId", namespaces=_FEED_NS)
+    if feed_channel not in (channel.id, channel.id.removeprefix("UC")):
+        raise ValueError("Die Kanal-ID des öffentlichen YouTube-Feeds stimmt nicht überein.")
+    found = []
+    for entry in root.findall("atom:entry", _FEED_NS):
+        video_id = entry.findtext("yt:videoId", "", _FEED_NS)
+        if not valid_video_id(video_id) or entry.findtext("yt:channelId", namespaces=_FEED_NS) != channel.id:
+            continue
+        try:
+            published_at = _parse_published_at(entry.findtext("atom:published", "", _FEED_NS))
+        except ValueError:
+            continue
+        if not start <= published_at <= cutoff:
+            continue
+        thumbnail = entry.find("media:group/media:thumbnail", _FEED_NS)
+        found.append(SourceVideo(
+            video_id=video_id, channel_id=channel.id, channel_name=channel.name,
+            title=entry.findtext("atom:title", "YouTube", _FEED_NS),
+            published_at=published_at, url=f"https://www.youtube.com/watch?v={video_id}",
+            thumbnail_url=thumbnail.get("url") if thumbnail is not None else None,
+            description=entry.findtext("media:group/media:description", "", _FEED_NS),
+        ))
+    return sorted(found, key=lambda video: video.published_at, reverse=True)[:max(0, limit)]
+
+
+def _fetch_public_videos(
+    settings: AppSettings, date_str: str, *, transcribe: bool, on_video: Callable[[SourceVideo], None] | None,
+) -> list[SourceVideo]:
+    start, cutoff = _published_window(settings, date_str)
+    videos = []
+    failures = []
+    with httpx.Client(timeout=12, follow_redirects=False) as client:
+        for channel in settings.youtube.channels:
+            try:
+                channel_videos = _public_feed(client, channel, start, cutoff, settings.youtube.max_videos_per_channel)
+            except (httpx.HTTPError, TypeError, ValueError, ElementTree.ParseError):
+                failures.append(channel.name)
+                continue
+            for video in channel_videos:
+                if on_video:
+                    on_video(video)
+                if transcribe:
+                    video = transcribe_source_video(settings, date_str, video)
+                videos.append(video)
+    videos.sort(key=lambda video: video.published_at, reverse=True)
+    write_json(raw_day_dir(date_str) / "videos.json", [video.model_dump(mode="json") for video in videos])
+    if failures:
+        raise ValueError("Öffentlicher YouTube-Feed nicht verfügbar für " + ", ".join(failures))
+    return videos
+
+
+def fetch_latest_videos(
+    settings: AppSettings, date_str: str, *, transcribe: bool = True,
+    on_video: Callable[[SourceVideo], None] | None = None,
+) -> list[SourceVideo]:
     day_dir = raw_day_dir(date_str)
     day_dir.mkdir(parents=True, exist_ok=True)
 
-    if not settings.youtube.api_key or not settings.youtube.channels:
+    if not settings.youtube.channels:
         write_json(day_dir / "videos.json", [])
         return []
+    if not settings.youtube.api_key:
+        return _fetch_public_videos(settings, date_str, transcribe=transcribe, on_video=on_video)
 
     youtube = build("youtube", "v3", developerKey=settings.youtube.api_key)
     published_after, published_before = _published_window(settings, date_str)
@@ -141,7 +228,10 @@ def fetch_latest_videos(settings: AppSettings, date_str: str) -> list[SourceVide
                 duration_seconds=_parse_duration_seconds((detail.get("contentDetails") or {}).get("duration")),
                 default_audio_language=snippet.get("defaultAudioLanguage") or snippet.get("defaultLanguage"),
             )
-            video = transcribe_source_video(settings, date_str, video)
+            if on_video:
+                on_video(video)
+            if transcribe:
+                video = transcribe_source_video(settings, date_str, video)
             videos.append(video)
 
     videos.sort(key=lambda video: video.published_at, reverse=True)

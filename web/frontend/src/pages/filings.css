@@ -1,0 +1,568 @@
+.page-container:has(.filings-page) {
+  max-width: 1170px;
+}
+
+.filings-header {
+  margin-bottom: 1.6rem;
+}
+
+.filings-header .page-heading {
+  margin-bottom: .45rem;
+}
+
+.filings-tabs {
+  display: flex;
+  gap: 1.45rem;
+  border-bottom: 1px solid var(--fog);
+}
+
+.filings-tabs button {
+  background: none;
+  color: var(--pencil);
+  border: 0;
+  border-bottom: 3px solid transparent;
+  padding: .7rem 0 .55rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.filings-tabs button:hover,
+.filings-tabs button[aria-current] {
+  color: var(--ink);
+}
+
+.filings-tabs button[aria-current] {
+  border-color: var(--blue);
+}
+
+.filings-coverage {
+  margin: 1rem 0 1.7rem;
+  padding: .65rem 0;
+  border-bottom: 1px solid var(--fog);
+  font-size: .875rem;
+}
+
+.filings-coverage summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+
+.filings-coverage summary span {
+  display: inline-block;
+  margin-left: .75rem;
+  font-weight: 400;
+}
+
+.filings-coverage dl {
+  margin: .8rem 0 .3rem;
+}
+
+.filings-coverage dl div {
+  display: grid;
+  grid-template-columns: minmax(9rem, 1fr) 4fr;
+  gap: .6rem;
+  margin: .25rem 0;
+}
+
+.filings-coverage dt {
+  font-weight: 650;
+}
+
+.filings-coverage dd {
+  margin: 0;
+  color: var(--pencil);
+}
+
+.filings-featured {
+  margin-bottom: 1.45rem;
+  border-bottom: 1px solid var(--fog);
+}
+
+.filings-featured-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .25rem .8rem;
+}
+
+.filings-featured-heading h2 {
+  margin: 0;
+  font-size: 1.06rem;
+  line-height: 1.2;
+}
+
+.filings-featured-controls {
+  display: flex;
+  align-items: center;
+  gap: .25rem;
+  margin-inline-start: auto;
+}
+
+.filings-featured-controls a {
+  margin-right: .4rem;
+  font-size: .76rem;
+}
+
+.filings-featured-controls button {
+  display: grid;
+  width: 2.5rem;
+  height: 2.5rem;
+  place-items: center;
+  border: 1px solid var(--fog);
+  border-radius: 3px;
+  background: var(--panel);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.filings-featured-controls button:hover:not(:disabled) {
+  color: var(--blue);
+  border-color: var(--blue);
+}
+
+.filings-featured-controls button:disabled {
+  opacity: .45;
+  cursor: default;
+}
+
+.filings-featured-list {
+  display: flex;
+  gap: .3rem;
+  list-style: none;
+  margin: .35rem 0 0;
+  padding: .25rem .25rem .6rem;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+}
+
+.filings-featured-list li {
+  flex: 0 0 6.4rem;
+}
+
+.filings-featured-list button {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: .45rem;
+  width: 100%;
+  height: 100%;
+  padding: .4rem .18rem .3rem;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--body);
+  cursor: pointer;
+  font-size: .81rem;
+  font-weight: 600;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+
+.filings-featured-list button:hover,
+.filings-featured-list button[aria-pressed="true"] {
+  background: var(--blue-wash);
+  color: var(--ink);
+}
+
+.filings-featured-list button[aria-pressed="true"] {
+  border-color: var(--blue);
+}
+
+.filings-avatar {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 3.55rem;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border: 1px solid var(--fog);
+  border-radius: 50%;
+  background: var(--panel);
+  color: var(--pencil);
+  font-size: 1rem;
+  letter-spacing: .04em;
+}
+
+.filings-avatar img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.filings-workspace {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 1fr);
+  gap: 1.65rem;
+  align-items: start;
+}
+
+.filings-manager-panel {
+  --manager-inset: max(.65rem, env(safe-area-inset-top));
+  position: sticky;
+  top: var(--manager-inset);
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  max-height: calc(100dvh - var(--manager-inset) - .65rem);
+  background: var(--panel);
+  border: 1px solid var(--fog);
+  padding: .85rem;
+}
+
+.filings-manager-toggle {
+  display: none;
+}
+
+.filings-manager-content {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.filings-manager-panel h2,
+.filing-detail-heading h2 {
+  margin: 0;
+  line-height: 1.2;
+}
+
+.filings-manager-panel h2 {
+  font-size: 1.06rem;
+}
+
+.filings-manager-panel p,
+.filing-detail-heading p {
+  margin: .35rem 0 .7rem;
+}
+
+.filings-manager-list {
+  min-height: 0;
+  max-height: 35rem;
+  overflow-y: auto;
+  list-style: none;
+  padding: 0 .15rem;
+  margin: .65rem 0 0;
+}
+
+.filings-manager-list button:focus-visible {
+  outline-offset: -2px;
+}
+
+.filings-manager-list button {
+  display: grid;
+  grid-template-columns: 2ch 1fr;
+  gap: .65rem;
+  width: 100%;
+  background: transparent;
+  border: 0;
+  color: var(--body);
+  text-align: left;
+  cursor: pointer;
+  padding: .65rem .4rem;
+  border-bottom: 1px solid var(--fog);
+  font-size: .875rem;
+  line-height: 1.3;
+}
+
+.filings-manager-list button:hover,
+.filings-manager-list button[aria-pressed="true"] {
+  background: var(--blue-wash);
+  color: var(--ink);
+}
+
+.filings-manager-list small,
+.filings-table small {
+  display: block;
+  margin-top: .2rem;
+  color: var(--pencil);
+  font-size: .78rem;
+  font-weight: 400;
+}
+
+.filings-rank {
+  color: var(--pencil);
+  font-size: .75rem;
+}
+
+.filing-detail-heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: start;
+  gap: .55rem 1rem;
+  margin-bottom: .8rem;
+}
+
+.filing-detail-heading h2 {
+  font-size: 1.55rem;
+  overflow-wrap: anywhere;
+}
+
+.filings-reported-value {
+  display: grid;
+  text-align: right;
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.filings-reported-value strong {
+  font-size: .95rem;
+}
+
+.filings-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: .6rem .85rem;
+  margin-bottom: 1.05rem;
+}
+
+.filings-filters label,
+.filings-manager-panel label {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: .18rem;
+  color: var(--pencil);
+  font-size: .8rem;
+  font-weight: 600;
+}
+
+.filings-search {
+  flex: 1 1 12rem;
+}
+
+.filings-page input,
+.filings-page select {
+  padding: .4rem .55rem;
+  min-height: 2.4rem;
+  border: 1px solid var(--fog);
+  border-radius: 3px;
+  background: var(--panel);
+  color: var(--ink);
+  font-size: .88rem;
+  font-weight: 400;
+}
+
+.filings-page input::placeholder {
+  color: var(--pencil);
+}
+
+.filings-page :focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+.filings-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  border-top: 1px solid var(--fog);
+}
+
+.filings-table {
+  width: 100%;
+  min-width: 35rem;
+  border-collapse: collapse;
+  font-size: .9rem;
+  line-height: 1.35;
+}
+
+.filings-trades-table {
+  min-width: 43rem;
+}
+
+.filings-table th,
+.filings-table td {
+  padding: .62rem .7rem;
+  border-bottom: 1px solid var(--fog);
+  vertical-align: top;
+  text-align: left;
+}
+
+.filings-table thead th {
+  background: var(--panel);
+  font-size: .78rem;
+  color: var(--pencil);
+}
+
+.filings-table tbody th {
+  font-weight: 650;
+  min-width: 10rem;
+}
+
+.filings-table .filings-number {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.filings-table td[data-movement="increased"],
+.filings-table td[data-movement="new"] {
+  color: var(--cyan);
+}
+
+.filings-table td[data-movement="reduced"],
+.filings-table td[data-movement="absent"] {
+  color: light-dark(#9a372c, #ffaea2);
+}
+
+.filings-ticker {
+  font-family: var(--data-font);
+  font-size: .83rem;
+  font-weight: 600;
+}
+
+.filings-state {
+  border-block: 1px solid var(--fog);
+  padding: 1.1rem 0;
+  color: var(--pencil);
+}
+
+.filings-pagination,
+.filings-footnote {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .45rem;
+  margin: .8rem 0;
+}
+
+.filings-footnote a {
+  font-size: .85rem;
+}
+
+.filings-footnote p {
+  margin: 0;
+}
+
+@media (max-width: 730px) {
+  .filings-featured-heading {
+    column-gap: .45rem;
+  }
+
+  .filings-featured-heading h2 {
+    font-size: .95rem;
+  }
+
+  .filings-featured-controls a {
+    margin-right: .1rem;
+  }
+
+  .filings-featured-list li {
+    flex-basis: 5.4rem;
+  }
+
+  .filings-workspace {
+    display: block;
+  }
+
+  .filings-manager-panel {
+    --manager-inset: env(safe-area-inset-top, 0px);
+    margin-bottom: 1rem;
+    padding: 0;
+  }
+
+  .filings-manager-toggle {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: .65rem;
+    min-height: 2.75rem;
+    padding: .45rem .7rem;
+    background: transparent;
+    border: 0;
+    color: var(--ink);
+    font-size: .88rem;
+    font-weight: 650;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .filings-manager-toggle svg {
+    flex: none;
+  }
+
+  .filings-manager-panel[data-expanded="true"] .filings-manager-toggle svg {
+    rotate: 180deg;
+  }
+
+  .filings-manager-panel[data-expanded="false"] .filings-manager-content {
+    display: none;
+  }
+
+  .filings-manager-content {
+    padding: .65rem .7rem;
+    border-top: 1px solid var(--fog);
+    overflow-y: auto;
+  }
+
+  .filings-manager-list {
+    max-height: min(28dvh, 12rem);
+  }
+
+  .filings-coverage summary span {
+    display: block;
+    margin: .25rem 0 0 1rem;
+  }
+
+  .filings-reported-value {
+    margin-left: 0;
+    text-align: left;
+  }
+
+  .filings-header {
+    margin-bottom: 1rem;
+  }
+
+  .filings-congress .filings-filters > label:not(.filings-search) {
+    flex: 1 1 6rem;
+  }
+
+  .filings-congress .filings-search {
+    flex-basis: 100%;
+  }
+
+  .filings-trades-table,
+  .filings-trades-table tbody {
+    display: block;
+    min-width: 0;
+  }
+
+  .filings-trades-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .filings-trades-table tbody tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: .6rem 1rem;
+    padding: .75rem 0;
+    border-bottom: 1px solid var(--fog);
+  }
+
+  .filings-trades-table tbody th {
+    grid-column: 1 / -1;
+  }
+
+  .filings-trades-table th,
+  .filings-trades-table td {
+    padding: 0;
+    border: 0;
+  }
+
+  .filings-trades-table td::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: .2rem;
+    color: var(--pencil);
+    font-size: .72rem;
+    font-weight: 650;
+  }
+}

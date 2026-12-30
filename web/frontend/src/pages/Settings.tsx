@@ -17,6 +17,7 @@ const EMPTY_SETTINGS: AppSettings = {
     analysis_model: '',
     research_model: '',
     editorial_model: '',
+    daily_report_model: '',
     translation_model: '',
     max_concurrent_research: 2,
     research_timeout_seconds: 600,
@@ -34,14 +35,14 @@ const EMPTY_SETTINGS: AppSettings = {
     valuation_refresh_days: 7,
   },
   transcription: {
-    backend: 'captions_then_local',
-    model: 'large-v3',
+    backend: 'local_only',
+    model: 'base',
     device: 'auto',
     compute_type: 'auto',
     language: '',
     caption_languages: ['en', 'de'],
     vad_filter: true,
-    beam_size: 5,
+    beam_size: 1,
     temperature: 0,
     condition_on_previous_text: true,
     keep_audio: false,
@@ -53,26 +54,25 @@ const EMPTY_SETTINGS: AppSettings = {
     timezone: 'Europe/Berlin',
   },
   site: {
-    title: 'Morning Briefing',
+    title: 'Financial News',
     subtitle: 'Local agentic financial news',
-    accent_color: '#C0392B',
+    accent_color: '#5299D3',
   },
 }
 
 export function SettingsPage() {
   const [settings, setSettings] = useState<AppSettings>(EMPTY_SETTINGS)
   const [channelDraft, setChannelDraft] = useState({ url: '', focus: '' })
-  const [watchlistDraft, setWatchlistDraft] = useState({ ticker: '', name: '', notes: '' })
+  const [watchlistDraft, setWatchlistDraft] = useState({ ticker: '', name: '', notes: '', isin: '', capital_iq_id: '' })
   const [note, setNote] = useState<string | null>(null)
   const [channelCheck, setChannelCheck] = useState<ResolvedChannel | null>(null)
   const [channelCheckError, setChannelCheckError] = useState<string | null>(null)
   const [showApiKey, setShowApiKey] = useState(false)
-  const [showCapitalIqPassword, setShowCapitalIqPassword] = useState(false)
   const [searchCheck, setSearchCheck] = useState<GoogleSearchResult[]>([])
   const [searchCheckError, setSearchCheckError] = useState<string | null>(null)
 
   useEffect(() => {
-    getSettings().then(setSettings)
+    getSettings().then(setSettings).catch((error: Error) => setNote(error.message))
   }, [])
 
   function updateField<T extends keyof AppSettings>(key: T, value: AppSettings[T]) {
@@ -85,10 +85,6 @@ export function SettingsPage() {
 
   async function addChannel() {
     let resolvedChannel = channelCheck
-    if (!settings.youtube.api_key) {
-      setChannelCheckError('Add a YouTube Data API key first.')
-      return
-    }
     if (!channelDraft.url.trim()) {
       setChannelCheckError('Paste a YouTube channel URL first.')
       return
@@ -137,6 +133,10 @@ export function SettingsPage() {
       setNote('Add a ticker before saving a watchlist name.')
       return
     }
+    if (watchlistDraft.isin && !/^[A-Z]{2}[A-Z0-9]{9}[0-9]$/.test(watchlistDraft.isin.trim())) {
+      setNote('Die ISIN muss zwölf Zeichen haben und mit einer Ziffer enden.')
+      return
+    }
     if (settings.watchlist.stocks.some((stock) => stock.ticker.toUpperCase() === ticker)) {
       setNote(`${ticker} is already on your watchlist.`)
       return
@@ -147,9 +147,11 @@ export function SettingsPage() {
         ticker,
         name: watchlistDraft.name.trim(),
         notes: watchlistDraft.notes.trim(),
+        isin: watchlistDraft.isin.trim().toUpperCase(),
+        capital_iq_id: watchlistDraft.capital_iq_id.trim().toUpperCase(),
       }),
     })
-    setWatchlistDraft({ ticker: '', name: '', notes: '' })
+    setWatchlistDraft({ ticker: '', name: '', notes: '', isin: '', capital_iq_id: '' })
     setNote(null)
   }
 
@@ -164,7 +166,7 @@ export function SettingsPage() {
     try {
       const saved = await putSettings(settings)
       setSettings(saved)
-      setNote('Settings saved.')
+      setNote('Einstellungen gespeichert.')
     } catch (error) {
       setNote(error instanceof Error ? error.message : 'Unable to save settings.')
     }
@@ -193,10 +195,6 @@ export function SettingsPage() {
   async function checkChannel() {
     setChannelCheck(null)
     setChannelCheckError(null)
-    if (!settings.youtube.api_key) {
-      setChannelCheckError('Add a YouTube Data API key first.')
-      return
-    }
     if (!channelDraft.url.trim()) {
       setChannelCheckError('Paste a YouTube channel URL first.')
       return
@@ -212,7 +210,7 @@ export function SettingsPage() {
   return (
     <section>
       <div className="section-label">Settings</div>
-      <h1 className="briefing-title">Configuration</h1>
+      <h1 className="page-heading">Einstellungen</h1>
       <p className="page-lead">
         Manage the local inputs that power the morning edition. Channel details are resolved from the YouTube API
         before they are saved.
@@ -293,12 +291,12 @@ export function SettingsPage() {
           </div>
           <div className="field-row">
             <label className="field">
-              <span>Editorial Claude model</span>
+              <span>Daily-Report-Summarizer</span>
               <input
-                placeholder="opus"
-                value={settings.agent.editorial_model}
+                placeholder="gpt-6.2-sol"
+                value={settings.agent.daily_report_model}
                 onChange={(event) =>
-                  updateField('agent', { ...settings.agent, editorial_model: event.target.value })
+                  updateField('agent', { ...settings.agent, daily_report_model: event.target.value })
                 }
               />
             </label>
@@ -631,55 +629,10 @@ export function SettingsPage() {
 
         <section className="settings-section">
           <div className="settings-section__header">
-            <div className="section-label">Research</div>
-            <h2 className="settings-section__title">Capital IQ access</h2>
-          </div>
-          <div className="field-row">
-            <label className="field">
-              <span>Capital IQ username</span>
-              <input
-                autoComplete="username"
-                value={settings.capital_iq.username}
-                onChange={(event) =>
-                  updateField('capital_iq', { ...settings.capital_iq, username: event.target.value })
-                }
-              />
-            </label>
-            <label className="field">
-              <span>Capital IQ password</span>
-              <div className="field-inline">
-                <input
-                  autoComplete="current-password"
-                  type={showCapitalIqPassword ? 'text' : 'password'}
-                  value={settings.capital_iq.password}
-                  onChange={(event) =>
-                    updateField('capital_iq', { ...settings.capital_iq, password: event.target.value })
-                  }
-                />
-                <button
-                  className="editorial-button"
-                  onClick={() => setShowCapitalIqPassword((current) => !current)}
-                  type="button"
-                >
-                  {showCapitalIqPassword ? 'Hide' : 'Show'}
-                </button>
-              </div>
-            </label>
-          </div>
-          <div className="form-note">
-            Used by the Capital IQ browser skill for authenticated research. Stored locally in `config/settings.json`.
-          </div>
-        </section>
-
-        <section className="settings-section">
-          <div className="settings-section__header">
-            <div className="section-label">Research</div>
-            <h2 className="settings-section__title">Stock watchlist</h2>
+            <h2 className="settings-section__title">Watchlist</h2>
           </div>
           <div className="settings-intro">
-            Add stocks you want the briefing agent to prioritize. When those names show up in coverage, the
-            briefing will give them extra weight and the Capital IQ sub-agent will refresh valuation context on a
-            recurring cadence.
+            Eine hinterlegte ISIN hilft bei der Kurszuordnung, wenn eine Aktie im Daily Report im Fokus steht. Das Capital-IQ-Kürzel ordnet Fundamentaldaten zu, wenn ein lizenzierter API-Zugang eingerichtet ist.
           </div>
           <div className="field-row">
             <label className="field">
@@ -711,27 +664,23 @@ export function SettingsPage() {
           </label>
           <div className="field-row">
             <label className="field">
-              <span>Refresh valuation every N days</span>
-              <input
-                min={1}
-                type="number"
-                value={settings.watchlist.valuation_refresh_days}
-                onChange={(event) =>
-                  updateField('watchlist', {
-                    ...settings.watchlist,
-                    valuation_refresh_days: Number(event.target.value || 1),
-                  })
-                }
-              />
+              <span>ISIN für Trade Republic</span>
+              <input maxLength={12} placeholder="US67066G1040" value={watchlistDraft.isin}
+                onChange={(event) => setWatchlistDraft((current) => ({ ...current, isin: event.target.value.toUpperCase() }))} />
+            </label>
+            <label className="field">
+              <span>Capital-IQ-Kürzel</span>
+              <input placeholder="NVDA:NASDAQ" value={watchlistDraft.capital_iq_id}
+                onChange={(event) => setWatchlistDraft((current) => ({ ...current, capital_iq_id: event.target.value.toUpperCase() }))} />
             </label>
           </div>
           <div className="settings-actions">
             <button className="editorial-button editorial-button--boxed" onClick={addWatchlistStock} type="button">
-              Add stock
+              Wertpapier hinzufügen
             </button>
           </div>
           {settings.watchlist.stocks.length === 0 ? (
-            <p className="empty-state">No watchlist stocks configured yet.</p>
+            <p className="empty-state">Die Watchlist ist leer.</p>
           ) : (
             <ul className="channel-list">
               {settings.watchlist.stocks.map((stock) => (
@@ -740,6 +689,26 @@ export function SettingsPage() {
                     <strong>{stock.ticker}</strong>
                     {stock.name ? ` · ${stock.name}` : null}
                     {stock.notes ? <div className="channel-list__meta">{stock.notes}</div> : null}
+                    <div className="field-row watchlist-identifiers">
+                      <label className="field">
+                        <span>ISIN für {stock.ticker}</span>
+                        <input maxLength={12} value={stock.isin}
+                          onChange={(event) => updateField('watchlist', {
+                            ...settings.watchlist,
+                            stocks: settings.watchlist.stocks.map((item) => item.ticker === stock.ticker
+                              ? { ...item, isin: event.target.value.toUpperCase() } : item),
+                          })} />
+                      </label>
+                      <label className="field">
+                        <span>Capital IQ für {stock.ticker}</span>
+                        <input value={stock.capital_iq_id}
+                          onChange={(event) => updateField('watchlist', {
+                            ...settings.watchlist,
+                            stocks: settings.watchlist.stocks.map((item) => item.ticker === stock.ticker
+                              ? { ...item, capital_iq_id: event.target.value.toUpperCase() } : item),
+                          })} />
+                      </label>
+                    </div>
                   </div>
                   <button
                     className="claim-inline__action"

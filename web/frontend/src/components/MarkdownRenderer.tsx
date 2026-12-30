@@ -11,7 +11,7 @@ type MarkdownRendererProps = {
   date: string
 }
 
-const CLAIM_PATTERN = /\[\[claim:([^|\]]+)\|([^\]]+)\]\]/g
+const CLAIM_PATTERN = /\[\[(?:claim:)?(claim-[^|\]]+)\|([^\]]+)\]\]/g
 
 function normalizeClaims(markdown: string): string {
   return markdown.replace(CLAIM_PATTERN, (_match, claimId: string, text: string) => `[${text}](claim://${claimId})`)
@@ -44,6 +44,13 @@ export function MarkdownRenderer({ markdown, claims, date }: MarkdownRendererPro
           },
           img({ alt, src, title }) {
             return <img alt={alt ?? ''} className="editorial-markdown__image" loading="lazy" src={src} title={title} />
+          },
+          table({ children }) {
+            return (
+              <div className="editorial-markdown__table" tabIndex={0} role="region" aria-label="Tabelle">
+                <table>{children}</table>
+              </div>
+            )
           },
         }}
         remarkPlugins={[remarkGfm]}

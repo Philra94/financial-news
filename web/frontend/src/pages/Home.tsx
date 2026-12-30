@@ -1,203 +1,114 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 
-import { getLatestBriefing, getPipelineRun, getStatus, queuePipelineRun } from '../lib/api'
+import { ReportView } from '../components/ReportView'
+import { ApiError, getLatestBriefing, getStatus, queuePipelineRun } from '../lib/api'
+import { formatDateTime, formatReadableDate, todayInBerlin } from '../lib/date'
 import type { BriefingResponse, PipelineJob, StatusResponse } from '../types'
-import { MarkdownRenderer } from '../components/MarkdownRenderer'
-import { formatReadableDate } from '../lib/date'
 
-function describeRunStatus(job: PipelineJob | null): string {
-  if (!job) {
-    return 'No manual run has been queued yet.'
-  }
-  if (job.status === 'queued') {
-    return 'Queued and waiting for the worker.'
-  }
-  if (job.status === 'running') {
-    return 'Running now.'
-  }
-  if (job.status === 'failed') {
-    return job.error ? `Failed: ${job.error}` : 'The last run failed.'
-  }
-  return 'Completed successfully.'
+const states: Record<PipelineJob['status'], string> = {
+  queued: 'In Warteschlange',
+  running: 'In Bearbeitung',
+  completed: 'Lauf abgeschlossen',
+  failed: 'Lauf fehlgeschlagen',
 }
+
+const morningStates = {
+  waiting: 'Wartet auf Veröffentlichung',
+  published: 'Veröffentlicht',
+  late: 'Verspätet veröffentlicht',
+  failed: 'Fehlgeschlagen',
+} as const
 
 export function Home() {
   const [briefing, setBriefing] = useState<BriefingResponse | null>(null)
-  const [language, setLanguage] = useState<'de' | 'en'>('de')
-  const [error, setError] = useState<string | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
+  const [queueError, setQueueError] = useState('')
+  const [submitting, setSubmitting] = useState(false)
   const [status, setStatus] = useState<StatusResponse | null>(null)
-  const [manualRun, setManualRun] = useState<PipelineJob | null>(null)
-  const [manualRunMessage, setManualRunMessage] = useState<string | null>(null)
+  const [queued, setQueued] = useState<PipelineJob | null>(null)
 
   useEffect(() => {
-    getLatestBriefing()
-      .then((payload) => {
-        setBriefing(payload)
-        setLanguage(payload.default_language)
-      })
-      .catch((loadError) => {
-        setError(loadError instanceof Error ? loadError.message : 'Unable to load briefing.')
-      })
-    getStatus().then((payload) => {
-      setStatus(payload)
-      setManualRun(payload.manual_runs.latest)
+    let active = true
+    async function refresh() {
+      try {
+        const result = await getStatus()
+        if (active) setStatus(result)
+      } catch {
+        // A transient status error should not block the report.
+      }
+    }
+    void refresh()
+    const timer = window.setInterval(refresh, 4000)
+    return () => { active = false; window.clearInterval(timer) }
+  }, [])
+
+  const lastRunAt = status?.pipeline.last_run_at
+
+  useEffect(() => {
+    let active = true
+    getLatestBriefing().then((payload) => {
+      if (!active) return
+      setBriefing(payload)
+      setLoadError('')
+    }).catch((error: Error) => {
+      if (active && !(error instanceof ApiError && error.status === 404)) setLoadError(error.message)
+    }).finally(() => {
+      if (active) setLoading(false)
     })
-  }, [])
+    return () => { active = false }
+  }, [lastRunAt])
 
-  useEffect(() => {
-    const timer = window.setInterval(async () => {
-      try {
-        const payload = await getStatus()
-        setStatus(payload)
-        setManualRun((current) => {
-          if (!current) {
-            return payload.manual_runs.latest
-          }
-          if (payload.manual_runs.latest?.id === current.id) {
-            return payload.manual_runs.latest
-          }
-          return current
-        })
-      } catch {
-        // Keep the current status when background refresh fails.
-      }
-    }, 15000)
-
-    return () => window.clearInterval(timer)
-  }, [])
-
-  useEffect(() => {
-    if (
-      !manualRun ||
-      (manualRun.status !== 'queued' && manualRun.status !== 'running') ||
-      !status?.pipeline.worker_running
-    ) {
-      return
-    }
-
-    const timer = window.setInterval(async () => {
-      try {
-        const [runPayload, statusPayload] = await Promise.all([getPipelineRun(manualRun.id), getStatus()])
-        setManualRun(runPayload.job)
-        setStatus(statusPayload)
-      } catch {
-        // Ignore transient polling failures.
-      }
-    }, 3000)
-
-    return () => window.clearInterval(timer)
-  }, [manualRun, status?.pipeline.worker_running])
-
-  useEffect(() => {
-    if (manualRun?.status !== 'completed') {
-      return
-    }
-    getLatestBriefing()
-      .then((payload) => {
-        setBriefing(payload)
-        setLanguage(payload.default_language)
-      })
-      .catch(() => {
-        // Keep the previous briefing if refresh fails.
-      })
-  }, [manualRun?.status])
-
-  async function handleManualRun() {
-    if (manualRun?.status === 'queued' || manualRun?.status === 'running') {
-      return
-    }
-    const targetDate = new Date().toISOString().slice(0, 10)
-    setManualRunMessage(null)
+  async function runReport() {
+    setSubmitting(true)
+    setQueueError('')
     try {
-      const payload = await queuePipelineRun(targetDate)
-      setManualRun(payload.job)
-      setManualRunMessage('Manual run queued. It will start as soon as the worker picks it up.')
-    } catch (runError) {
-      setManualRunMessage(runError instanceof Error ? runError.message : 'Unable to queue manual run.')
+      const payload = await queuePipelineRun(todayInBerlin())
+      setQueued(payload.job)
+    } catch (error) {
+      setQueueError(error instanceof Error ? error.message : 'Der Lauf konnte nicht eingereiht werden.')
+    } finally {
+      setSubmitting(false)
     }
   }
 
-  if (error) {
-    return <p className="empty-state">{error}</p>
-  }
-
-  if (!briefing) {
-    return <p className="empty-state">Loading the latest briefing...</p>
-  }
-
-  const manualRunBusy = manualRun?.status === 'queued' || manualRun?.status === 'running'
-  const workerLabel = status?.pipeline.worker_running ? 'Connected' : 'Offline'
-  const runLabel = manualRun ? manualRun.status : 'idle'
-  const selectedMarkdown = briefing.markdowns[language] ?? briefing.markdown
+  const recent = status?.manual_runs.latest ?? null
+  const job = queued && (!recent || queued.created_at > recent.created_at) ? queued : recent
+  const morning = status?.morning_run
+  const busy = job?.status === 'queued' || job?.status === 'running'
 
   return (
-    <article>
-      <header className="article-chrome">
-        <div className="article-meta">
-          <span>{formatReadableDate(briefing.date)}</span>
-          {briefing.available_languages.length > 1 ? (
-            <div className="language-switch" aria-label="Briefing language">
-              {briefing.available_languages.map((option) => (
-                <button
-                  className={`language-switch__button ${language === option ? 'language-switch__button--active' : ''}`}
-                  key={option}
-                  onClick={() => setLanguage(option)}
-                  type="button"
-                >
-                  {option.toUpperCase()}
-                </button>
-              ))}
-            </div>
-          ) : null}
-        </div>
-        <details className="desk-menu">
-          <summary className="desk-menu__summary" aria-label="Desk">
-            <svg className="desk-menu__icon" viewBox="0 0 20 20" fill="currentColor" width="16" height="16">
-              <path fillRule="evenodd" d="M8.34 1.804A1 1 0 019.32 1h1.36a1 1 0 01.98.804l.295 1.473a6.518 6.518 0 011.85 1.07l1.434-.434a1 1 0 011.134.39l.68 1.178a1 1 0 01-.154 1.194l-1.14 1.04a6.6 6.6 0 010 2.14l1.14 1.04a1 1 0 01.154 1.194l-.68 1.178a1 1 0 01-1.134.39l-1.434-.434a6.518 6.518 0 01-1.85 1.07l-.295 1.473a1 1 0 01-.98.804H9.32a1 1 0 01-.98-.804l-.295-1.473a6.518 6.518 0 01-1.85-1.07l-1.434.434a1 1 0 01-1.134-.39l-.68-1.178a1 1 0 01.154-1.194l1.14-1.04a6.6 6.6 0 010-2.14l-1.14-1.04a1 1 0 01-.154-1.194l.68-1.178a1 1 0 011.134-.39l1.434.434a6.518 6.518 0 011.85-1.07L8.34 1.804zM10 13a3 3 0 100-6 3 3 0 000 6z" clipRule="evenodd" />
-            </svg>
-          </summary>
-          <div className="desk-menu__panel">
-            <div className="desk-menu__actions">
-              <button
-                className="editorial-button editorial-button--boxed"
-                disabled={manualRunBusy}
-                onClick={handleManualRun}
-                type="button"
-              >
-                {manualRun?.status === 'running'
-                  ? 'Briefing running'
-                  : manualRun?.status === 'queued'
-                    ? 'Briefing queued'
-                    : 'Run briefing now'}
-              </button>
-              <Link className="editorial-link" to="/archive">
-                Browse archive
-              </Link>
-            </div>
-            <div className="desk-menu__status">
-              <div className="status-strip__item">
-                <span className="status-strip__label">Worker</span>
-                <strong className="status-strip__value">{workerLabel}</strong>
-              </div>
-              <div className="status-strip__item">
-                <span className="status-strip__label">Latest run</span>
-                <strong className="status-strip__value">{runLabel}</strong>
-              </div>
-              <div className="status-strip__item">
-                <span className="status-strip__label">Claims</span>
-                <strong className="status-strip__value">{briefing.claims.length}</strong>
-              </div>
-            </div>
-            <div className="manual-run-panel__meta">{describeRunStatus(manualRun)}</div>
-            {!status?.pipeline.worker_running ? (
-              <div className="form-note">The queue is ready, but the worker is currently offline.</div>
-            ) : null}
-            {manualRunMessage ? <div className="form-note">{manualRunMessage}</div> : null}
-          </div>
-        </details>
-      </header>
-      <MarkdownRenderer claims={briefing.claims} date={briefing.date} markdown={selectedMarkdown} />
-    </article>
+    <>
+      <div className="report-run control-row">
+        <button className="control-button" disabled={submitting || busy} onClick={runReport} type="button">
+          Daily Report erstellen
+        </button>
+        <span className="minor-text" role="status">{job ? states[job.status] : status?.pipeline.worker_running ? 'Worker bereit' : ''}</span>
+        {status && !status.pipeline.worker_running && busy ? <span className="minor-text">Wartet auf den Worker.</span> : null}
+        {job?.error || queueError ? <p role="alert">{queueError || job?.error}</p> : null}
+      </div>
+      {morning ? (
+        <p className="minor-text" role={morning.status === 'failed' || morning.status === 'late' ? 'alert' : 'status'}>
+          <strong>05:00-Lauf · {formatReadableDate(morning.date)}</strong>
+          {' · '}{morningStates[morning.status]}
+          {morning.finished_at && morning.version ? ` · ${formatDateTime(morning.finished_at)}` : ''}
+          {morning.version ? <> · <Link to={`/briefing/${morning.date}?version=${morning.version}`}>Ausgabe öffnen</Link></> : null}
+          {morning.error ? ` · ${morning.error}` : ''}
+        </p>
+      ) : null}
+      {loadError ? <p role="alert">{loadError}</p> : null}
+      {briefing ? <ReportView briefing={briefing} key={`${briefing.date}-${briefing.edition?.version}`} /> : (
+        <section>
+          <h1 className="page-heading">Daily Report</h1>
+          {loading ? <p role="status">Ausgabe wird geladen …</p> : (
+            <>
+              <p>Es wurde noch kein Daily Report veröffentlicht.</p>
+              <Link className="control-link" to="/settings">Quellen einrichten</Link>
+            </>
+          )}
+        </section>
+      )}
+    </>
   )
 }

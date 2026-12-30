@@ -1,12 +1,55 @@
+x-runtime: &runtime
+  image: financial-news:local
+  restart: unless-stopped
+  init: true
+  volumes:
+    - ./config:/app/config
+    - ./data:/app/data
+
 services:
   web:
+    <<: *runtime
     build: .
     ports:
-      - "8080:8080"
+      - "127.0.0.1:${FINNEWS_PORT:-8080}:8080"
+    environment:
+      FINNEWS_REQUIRE_AUTH: "${FINNEWS_REQUIRE_AUTH:-1}"
+      FINNEWS_HTTP_USER: "${FINNEWS_HTTP_USER:-financial-news}"
+      FINNEWS_HTTP_PASSWORD: "${FINNEWS_HTTP_PASSWORD:-}"
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8080/healthz', timeout=3).close()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  worker:
+    <<: *runtime
+    command: ["python", "-m", "cli.main", "worker"]
     volumes:
       - ./config:/app/config
       - ./data:/app/data
-      # Mount Claude CLI and auth state so container rebuilds do not require re-login.
-      - ${FINNEWS_CLAUDE_BIN_PATH:-/home/ha/.local/bin/claude}:/usr/local/bin/claude:ro
-      - ${FINNEWS_CLAUDE_DIR:-/home/ha/.claude}:/home/app/.claude:ro
-      - ${FINNEWS_CLAUDE_CONFIG_PATH:-/home/ha/.claude.json}:/home/app/.claude.json:ro
+      - type: bind
+        source: ${HOME}/.local/share/financial-news/codex
+        target: /home/app/.codex
+        bind:
+          create_host_path: false
+    environment:
+      CODEX_HOME: "/home/app/.codex"
+      HF_HOME: "/app/data/cache/huggingface"
+      OMP_NUM_THREADS: "2"
+      FINNEWS_CIQ_ACCESS_TOKEN: "${FINNEWS_CIQ_ACCESS_TOKEN:-}"
+      FINNEWS_CIQ_API_USERNAME: "${FINNEWS_CIQ_API_USERNAME:-}"
+      FINNEWS_CIQ_API_PASSWORD: "${FINNEWS_CIQ_API_PASSWORD:-}"
+    depends_on:
+      web:
+        condition: service_healthy
+    cpus: 2.0
+    mem_limit: 3g
+
+  filings:
+    <<: *runtime
+    command: ["python", "-m", "cli.main", "filings", "sync", "--watch"]
+    environment:
+      FINNEWS_SEC_USER_AGENT: "${FINNEWS_SEC_USER_AGENT:-}"
+    cpus: 1.0
+    mem_limit: 1g

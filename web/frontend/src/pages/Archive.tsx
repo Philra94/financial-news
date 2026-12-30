@@ -34,10 +34,8 @@ export function Archive() {
 
   return (
     <section>
-      <div className="section-label">Archive</div>
-      <h1 className="briefing-title">Archive</h1>
-      <p className="page-lead">Browse past editions or jump straight into completed claim verification.</p>
-      <div className="archive-tabs" role="tablist" aria-label="Archive views">
+      <h1 className="page-heading">Archiv</h1>
+      <div className="archive-tabs" role="tablist" aria-label="Archivansichten">
         <button
           aria-selected={activeTab === 'articles'}
           className={`archive-tab ${activeTab === 'articles' ? 'archive-tab--active' : ''}`}
@@ -45,7 +43,7 @@ export function Archive() {
           role="tab"
           type="button"
         >
-          Articles
+          Ausgaben
         </button>
         <button
           aria-selected={activeTab === 'claims'}
@@ -54,7 +52,7 @@ export function Archive() {
           role="tab"
           type="button"
         >
-          Claims
+          Recherchen
         </button>
       </div>
       <div className="archive-list">
@@ -68,7 +66,7 @@ export function Archive() {
                   </Link>
                   <p className="archive-item__summary">{item.summary}</p>
                 </div>
-                <div className="archive-item__claims">{item.claim_count} claims</div>
+                <div className="archive-item__claims">{item.claim_count > 0 ? `${item.claim_count} Aussagen` : null}</div>
               </article>
             ))
           : visibleClaims.map((item) => (
@@ -82,12 +80,12 @@ export function Archive() {
                     {item.speaker} · {item.source_title}
                   </p>
                 </div>
-                <div className="archive-item__claims">{item.status === 'completed' ? 'verified' : 'in progress'}</div>
+                <div className="archive-item__claims">{item.status === 'completed' ? 'abgeschlossen' : 'in Arbeit'}</div>
               </article>
             ))}
-        {activeTab === 'articles' && briefings.length === 0 ? <p className="empty-state">No articles available yet.</p> : null}
+        {activeTab === 'articles' && briefings.length === 0 ? <p className="empty-state">Es sind noch keine Ausgaben vorhanden.</p> : null}
         {activeTab === 'claims' && visibleClaims.length === 0 ? (
-          <p className="empty-state">No completed or in-progress claims available yet.</p>
+          <p className="empty-state">Es sind noch keine Recherchen vorhanden.</p>
         ) : null}
       </div>
     </section>

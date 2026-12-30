@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 import time
 from datetime import UTC, datetime
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -38,11 +39,20 @@ class TranscriptionResult(BaseModel):
     normalized_audio_path: str | None = None
 
 
+class AudioOutsideLimits(RuntimeError):
+    """The video's audio cannot be downloaded within the transcription limits."""
+
+
+def accepts_transcript(settings: AppSettings, source: TranscriptSource) -> bool:
+    return settings.transcription.backend != "local_only" or source == "faster_whisper"
+
+
 def transcribe_source_video(
-    settings: AppSettings, date_str: str, video: SourceVideo, *, force: bool = False
+    settings: AppSettings, date_str: str, video: SourceVideo, *, force: bool = False,
+    keep_segments: bool = False,
 ) -> SourceVideo:
     cached = _load_cached_transcript(date_str, video.video_id, force=force)
-    if cached is not None:
+    if cached is not None and accepts_transcript(settings, cached.source):
         return _apply_transcription_result(video, cached)
 
     result: TranscriptionResult
@@ -51,12 +61,12 @@ def transcribe_source_video(
     if backend != "local_only":
         result = _fetch_captions(video.video_id, settings.transcription.caption_languages)
         if result.status == "completed":
-            _persist_transcription_result(settings, date_str, video, result)
+            _persist_transcription_result(settings, date_str, video, result, keep_segments=keep_segments)
             return _apply_transcription_result(video, result)
         if backend == "captions_only":
             result.status = "failed"
             result.error = result.error or "Captions were required but unavailable."
-            _persist_transcription_result(settings, date_str, video, result)
+            _persist_transcription_result(settings, date_str, video, result, keep_segments=keep_segments)
             return _apply_transcription_result(video, result)
 
     if _should_skip_local_transcription(settings, video):
@@ -67,11 +77,11 @@ def transcribe_source_video(
                 f"{settings.transcription.max_duration_minutes} minutes."
             ),
         )
-        _persist_transcription_result(settings, date_str, video, result)
+        _persist_transcription_result(settings, date_str, video, result, keep_segments=keep_segments)
         return _apply_transcription_result(video, result)
 
     result = _run_local_transcription(settings, date_str, video, force=force)
-    _persist_transcription_result(settings, date_str, video, result)
+    _persist_transcription_result(settings, date_str, video, result, keep_segments=keep_segments)
     return _apply_transcription_result(video, result)
 
 
@@ -181,7 +191,9 @@ def _run_local_transcription(
     started_at = time.perf_counter()
 
     try:
-        download_path = _download_audio(date_str, video, force=force)
+        download_path = _download_audio(
+            date_str, video, force=force, max_duration_seconds=settings.transcription.max_duration_minutes * 60,
+        )
         normalized_path = _normalize_audio(date_str, video.video_id, download_path, force=force)
         language_hint = _language_hint(settings, video)
         segments, detected_language = _transcribe_audio(normalized_path, settings, language=language_hint)
@@ -199,6 +211,8 @@ def _run_local_transcription(
             downloaded_audio_path=str(download_path),
             normalized_audio_path=str(normalized_path),
         )
+    except AudioOutsideLimits as exc:
+        return TranscriptionResult(status="skipped", error=str(exc))
     except Exception as exc:
         return TranscriptionResult(
             status="failed",
@@ -214,7 +228,9 @@ def _run_local_transcription(
             _cleanup_audio(normalized_path)
 
 
-def _download_audio(date_str: str, video: SourceVideo, *, force: bool) -> Path:
+def _download_audio(
+    date_str: str, video: SourceVideo, *, force: bool, max_duration_seconds: int,
+) -> Path:
     existing = _existing_downloaded_audio(date_str, video.video_id)
     if existing is not None and not force:
         return existing
@@ -227,14 +243,23 @@ def _download_audio(date_str: str, video: SourceVideo, *, force: bool) -> Path:
     cookiefile = _configured_youtube_cookiefile()
 
     try:
-        return _download_audio_with_ytdlp(video.url, output_template, cookiefile=cookiefile)
+        return _download_audio_with_ytdlp(
+            video.url, output_template, cookiefile=cookiefile, max_duration_seconds=max_duration_seconds,
+        )
+    except AudioOutsideLimits:
+        raise
     except Exception as exc:
         direct_error = str(exc)
 
     cookie_path: Path | None = None
     try:
         cookie_path, user_agent = _browser_cookie_file(video.url)
-        return _download_audio_with_ytdlp(video.url, output_template, cookiefile=cookie_path, user_agent=user_agent)
+        return _download_audio_with_ytdlp(
+            video.url, output_template, cookiefile=cookie_path, user_agent=user_agent,
+            max_duration_seconds=max_duration_seconds,
+        )
+    except AudioOutsideLimits:
+        raise
     except Exception as exc:
         browser_error = str(exc)
     finally:
@@ -250,6 +275,7 @@ def _download_audio_with_ytdlp(
     url: str,
     output_template: Path,
     *,
+    max_duration_seconds: int,
     cookiefile: Path | None = None,
     user_agent: str | None = None,
 ) -> Path:
@@ -258,6 +284,15 @@ def _download_audio_with_ytdlp(
     except ImportError as exc:
         raise RuntimeError("yt-dlp is not installed. Add it to the local environment first.") from exc
 
+    def check_duration(info: dict, *, incomplete: bool) -> None:
+        if info.get("live_status") in ("is_live", "is_upcoming"):
+            raise AudioOutsideLimits("Live- und angekündigte Videos werden nach der Veröffentlichung transkribiert.")
+        duration = info.get("duration")
+        if duration and duration > max_duration_seconds:
+            raise AudioOutsideLimits(f"Das Video überschreitet die Höchstdauer von {max_duration_seconds // 60} Minuten.")
+        if not incomplete and not duration:
+            raise AudioOutsideLimits("Die Videodauer konnte vor dem Audioabruf nicht geprüft werden.")
+
     options = {
         "format": "bestaudio[acodec^=opus]/bestaudio/best",
         "noplaylist": True,
@@ -265,7 +300,10 @@ def _download_audio_with_ytdlp(
         "no_warnings": True,
         "retries": 3,
         "fragment_retries": 3,
+        "socket_timeout": 15,
         "sleep_interval_requests": 1,
+        "js_runtimes": {"deno": {}, "node": {}},
+        "match_filter": check_duration,
         "outtmpl": {"default": str(output_template)},
     }
     if cookiefile is not None:
@@ -392,17 +430,21 @@ def _normalize_audio(date_str: str, video_id: str, source_path: Path, *, force: 
     return target_path
 
 
-def _transcribe_audio(
-    audio_path: Path, settings: AppSettings, *, language: str | None
-) -> tuple[list[TranscriptSegment], str | None]:
+@lru_cache(maxsize=1)
+def _whisper_model(name: str, device: str, compute_type: str):
     try:
         from faster_whisper import WhisperModel
     except ImportError as exc:
         raise RuntimeError("faster-whisper is not installed. Add it to the local environment first.") from exc
+    return WhisperModel(name, device=device, compute_type=compute_type)
 
+
+def _transcribe_audio(
+    audio_path: Path, settings: AppSettings, *, language: str | None
+) -> tuple[list[TranscriptSegment], str | None]:
     device = _resolve_model_device(settings.transcription.device)
     compute_type = _resolve_compute_type(settings.transcription.compute_type, device)
-    model = WhisperModel(settings.transcription.model, device=device, compute_type=compute_type)
+    model = _whisper_model(settings.transcription.model, device, compute_type)
     segments_iter, info = model.transcribe(
         str(audio_path),
         language=language,
@@ -455,7 +497,8 @@ def _language_hint(settings: AppSettings, video: SourceVideo) -> str | None:
 
 
 def _persist_transcription_result(
-    settings: AppSettings, date_str: str, video: SourceVideo, result: TranscriptionResult
+    settings: AppSettings, date_str: str, video: SourceVideo, result: TranscriptionResult,
+    *, keep_segments: bool = False,
 ) -> None:
     txt_path = transcript_path(date_str, video.video_id)
     segments_path = transcript_segments_path(date_str, video.video_id)
@@ -467,7 +510,7 @@ def _persist_transcription_result(
     else:
         txt_path.unlink(missing_ok=True)
 
-    if result.segments and "json" in settings.transcription.output_formats:
+    if result.segments and (keep_segments or "json" in settings.transcription.output_formats):
         write_json(segments_path, [segment.model_dump(mode="json") for segment in result.segments])
     else:
         segments_path.unlink(missing_ok=True)

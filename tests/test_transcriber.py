@@ -60,7 +60,7 @@ def test_transcribe_source_video_uses_cached_artifacts(monkeypatch, tmp_path: Pa
     monkeypatch.setattr("agents.transcriber._fetch_captions", lambda *args, **kwargs: 1 / 0)
     monkeypatch.setattr("agents.transcriber._run_local_transcription", lambda *args, **kwargs: 1 / 0)
 
-    video = transcribe_source_video(AppSettings(), "2026-03-30", _example_video())
+    video = transcribe_source_video(AppSettings(transcription={"backend": "captions_then_local"}), "2026-03-30", _example_video())
 
     assert video.transcript == "Cached transcript"
     assert video.transcript_source == "captions"
@@ -82,7 +82,7 @@ def test_transcribe_source_video_persists_caption_artifacts(monkeypatch, tmp_pat
     )
     monkeypatch.setattr("agents.transcriber._run_local_transcription", lambda *args, **kwargs: 1 / 0)
 
-    video = transcribe_source_video(AppSettings(), "2026-03-30", _example_video())
+    video = transcribe_source_video(AppSettings(transcription={"backend": "captions_only"}), "2026-03-30", _example_video())
 
     assert video.transcript == "Manual captions"
     assert video.transcript_source == "captions"
@@ -114,11 +114,33 @@ def test_transcribe_source_video_falls_back_to_local_whisper(monkeypatch, tmp_pa
         ),
     )
 
-    video = transcribe_source_video(AppSettings(), "2026-03-30", _example_video())
+    video = transcribe_source_video(AppSettings(transcription={"backend": "captions_then_local"}), "2026-03-30", _example_video())
 
     assert video.transcript == "Whisper transcript"
     assert video.transcript_source == "faster_whisper"
     assert video.transcript_status == "completed"
+
+
+def test_default_transcribes_audio_without_fetching_or_reusing_captions(monkeypatch, tmp_path: Path) -> None:
+    _configure_artifact_paths(monkeypatch, tmp_path)
+    captions = tmp_path / "2026-03-30" / "transcripts" / "video-123.txt"
+    captions.parent.mkdir(parents=True)
+    captions.write_text("Old YouTube captions", encoding="utf-8")
+
+    def fail_if_captions_requested(*args, **kwargs):
+        raise AssertionError("Local Whisper mode must not fetch YouTube captions")
+
+    monkeypatch.setattr("agents.transcriber._fetch_captions", fail_if_captions_requested)
+    monkeypatch.setattr(
+        "agents.transcriber._run_local_transcription",
+        lambda *args, **kwargs: TranscriptionResult(
+            text="Local transcript", source="faster_whisper", status="completed",
+        ),
+    )
+    video = transcribe_source_video(AppSettings(), "2026-03-30", _example_video())
+
+    assert video.transcript_source == "faster_whisper"
+    assert video.transcript == "Local transcript"
 
 
 def test_transcribe_source_video_skips_local_for_long_videos(monkeypatch, tmp_path: Path) -> None:
@@ -160,7 +182,8 @@ def test_download_audio_falls_back_to_browser_assisted_ytdlp(monkeypatch, tmp_pa
 
     calls: list[tuple[str | None, str | None]] = []
 
-    def fake_download(url: str, output_template: Path, *, cookiefile=None, user_agent=None):
+    def fake_download(url: str, output_template: Path, *, max_duration_seconds, cookiefile=None, user_agent=None):
+        assert max_duration_seconds == 5400
         calls.append((str(cookiefile) if cookiefile else None, user_agent))
         if cookiefile is None:
             raise RuntimeError("direct failed")
@@ -169,7 +192,7 @@ def test_download_audio_falls_back_to_browser_assisted_ytdlp(monkeypatch, tmp_pa
     monkeypatch.setattr("agents.transcriber._download_audio_with_ytdlp", fake_download)
     monkeypatch.setattr("agents.transcriber._browser_cookie_file", lambda url: (cookie_file, "TestBrowser/1.0"))
 
-    path = _download_audio("2026-03-30", _example_video(), force=False)
+    path = _download_audio("2026-03-30", _example_video(), force=False, max_duration_seconds=5400)
 
     assert path == output_file
     assert calls == [(None, None), (str(cookie_file), "TestBrowser/1.0")]

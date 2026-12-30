@@ -12,7 +12,7 @@ PipelineJobStatus = Literal["queued", "running", "completed", "failed"]
 BriefingQuality = Literal["full", "fallback"]
 TranscriptionBackend = Literal["captions_only", "captions_then_local", "local_only"]
 TranscriptSource = Literal["captions", "faster_whisper", "none"]
-TranscriptStatus = Literal["pending", "completed", "failed", "skipped"]
+TranscriptStatus = Literal["pending", "running", "completed", "failed", "skipped"]
 TranscriptOutputFormat = Literal["txt", "json", "vtt"]
 ResearchTaskType = Literal["sp_data_research"]
 ResearchTaskPriority = Literal["low", "normal", "high"]
@@ -39,6 +39,7 @@ class AgentSettings(BaseModel):
     analysis_model: str = ""
     research_model: str = ""
     editorial_model: str = ""
+    daily_report_model: str = ""
     translation_model: str = ""
     vision_model: str = ""
     max_concurrent_research: int = 2
@@ -59,6 +60,8 @@ class WatchlistStock(BaseModel):
     ticker: str
     name: str = ""
     notes: str = ""
+    isin: str = ""
+    capital_iq_id: str = ""
 
 
 class WatchlistSettings(BaseModel):
@@ -67,14 +70,14 @@ class WatchlistSettings(BaseModel):
 
 
 class TranscriptionSettings(BaseModel):
-    backend: TranscriptionBackend = "captions_then_local"
-    model: str = "large-v3"
+    backend: TranscriptionBackend = "local_only"
+    model: str = "base"
     device: str = "auto"
     compute_type: str = "auto"
     language: str = ""
     caption_languages: list[str] = Field(default_factory=lambda: ["en", "de"])
     vad_filter: bool = True
-    beam_size: int = 5
+    beam_size: int = 1
     temperature: float = 0.0
     condition_on_previous_text: bool = True
     keep_audio: bool = False

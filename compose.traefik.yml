@@ -1,0 +1,20 @@
+services:
+  web:
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: proxy
+      traefik.http.routers.financial-news.rule: Host(`news.rauhome.net`)
+      traefik.http.routers.financial-news.entrypoints: https
+      traefik.http.routers.financial-news.tls: "true"
+      traefik.http.routers.financial-news.middlewares: home-lan-only@file
+      traefik.http.routers.financial-news.service: financial-news
+      traefik.http.services.financial-news.loadbalancer.server.port: "8080"
+    networks:
+      default: {}
+      proxy:
+        aliases:
+          - financial-news-web
+
+networks:
+  proxy:
+    external: true

@@ -1,158 +1,37 @@
 ---
 name: editorial-graphs
-description: Designs minimalist, markdown-embeddable charts for this financial news app. Use when creating graphs, chart images, visual data callouts, or report graphics for briefings and claim research that should match the app's editorial style.
+description: Create and refine data charts for Financial News briefings, special editions, and claim research using the site's light and dark themes. Use for chart design, SVG assets, chart-spec blocks, and their placement in articles.
 ---
 
 # Editorial Graphs
 
-Create charts only when the visual makes the point faster than a sentence or a compact table.
+Use a chart when readers need to see a trend, an inflection, or a comparison across a few values. A short table serves precise lookups. Give each chart a single finding, name the measured instrument and unit, and show the period and baseline used to calculate changes.
 
-If the message is obvious in one line of prose, do not use a graph.
+## Match Financial News
 
-## Style Goal
+Treat the chart as a figure within the article. Use the app's `--panel` for the chart background and `--paper` for the surrounding page. Follow the existing Markdown figure's spacing and use one fine border or a horizontal rule. Avoid a white plot rectangle against a dark panel, doubled frames, shadows, or decorative gradients.
 
-Match the tone of the current app:
+Read the current tokens and typography in [index.css](../../../web/frontend/src/index.css). For generated SVGs use [chart_style.py](../../../agents/chart_style.py), which carries the same color roles inside the SVG. An image loaded through Markdown has its own styling context. Give it light defaults and a `prefers-color-scheme: dark` override.
 
-- restrained
-- editorial
-- information-dense but calm
-- similar to The Economist rather than a dashboard
+| Role | App token | Light | Dark |
+| --- | --- | --- | --- |
+| Figure surface | `--panel` | `#faf9f6` | `#2a2f37` |
+| Titles, labels, and neutral series | `--ink` | `#0b0d10` | `#f3f2ee` |
+| Ticks, units, and sources | `--pencil` | `#5b626c` | `#c8cbd0` |
+| Rules and guides | `--fog` | `#c8cbd0` | `#5b626c` |
+| Highlighted series or event | `--blue` | `#1c6296` | `#aacce9` |
+| Event or comparison background | `--blue-wash` | `#e1edf8` | `#124b75` |
+| Additional series where needed | `--cyan` | `#17615f` | `#a2d2cf` |
 
-The chart should feel like part of the article, not a separate analytics product.
+Use **Geist** for titles and labels, and **Martian Mono** or tabular numerals for values and times. Use a short, sentence-case title. Keep the comparators in neutral ink or a distinct line pattern. Blue emphasizes the series or event the article discusses. Encode gain and loss with signed values and position relative to the baseline. Distinguish overlapping lines with a dash, marker shape, or direct label as well as color.
 
-## Decision Rule
+Use the pale blue surface to locate a documented period or anchor an event label. Mark a single timestamp with a rule. Match the width and precision of the marker to the time resolution of the data. Keep guides quieter than the data and label any rebasing, trading venue, currency, or timezone that affects interpretation.
 
-Use a graph only when at least one of these is true:
+## Lay out for the article
 
-- the reader needs to compare change over time
-- the reader needs to compare a small number of categories
-- the magnitude or inflection point is the story
-- a single highlighted datapoint carries the conclusion
+- Choose a line for a time series and horizontal bars for a ranking. Start comparison bars at zero. Keep labels close to their marks and reserve space for the longest label and its value.
+- Use a few ticks and place the source within the figure or immediately beneath it. Give the image concise alt text that includes the finding. Keep key values in the surrounding prose or an accompanying table.
+- Check the figure at the actual article width in light and dark mode, including a phone. For dense figures, use a compact layout within the same SVG or simplify the chart. Reduce tick count and move labels before shrinking the type. Use same-origin or embedded assets so the figure renders in the Markdown image and when opened directly.
+- If a supported `chart-spec` can describe the comparison, use the existing pipeline instead of handcrafting a separate SVG. For an editorial figure, save the SVG in a served report directory and link it with regular Markdown image syntax. Use `/report-assets/{day}/assets/charts/...` for briefing and claim charts or the report's existing asset path for a special edition.
 
-Do not use a graph when:
-
-- there are too many series
-- the data quality is weak or mixed-frequency
-- the takeaway depends on long explanation
-- a two-row table or one sentence is clearer
-
-## Preferred Chart Types
-
-Default to these, in order:
-
-1. Single-series line chart for time trends
-2. Simple column chart for small category comparisons
-3. Horizontal bar chart for ranked comparisons
-4. Tiny annotated sparkline for a short inline visual
-
-Avoid by default:
-
-- pie charts
-- stacked area charts
-- dual-axis charts
-- heatmaps
-- radar charts
-- 3D effects
-
-## Visual Rules
-
-Keep charts sparse and legible.
-
-- Use one neutral ink color for the main data series.
-- Use one accent color only for the most important point, bar, period, or comparison.
-- Do not use more than one accent unless the comparison truly requires it.
-- Prefer direct labels over legends when possible.
-- Use thin rules and subtle gridlines.
-- Remove any non-essential border, shadow, gradient, or decoration.
-- Leave enough whitespace so the chart breathes inside the article.
-
-## Palette
-
-Base the chart on the app's current editorial colors:
-
-- ink: `#1d1a16`
-- accent: `#c0392b`
-- muted rule: `rgba(29, 26, 22, 0.14)`
-- light background: white or transparent
-
-Color usage:
-
-- neutral series, labels, and axes should stay close to `#1d1a16`
-- highlights and key annotations may use `#c0392b`
-- secondary reference lines should use a muted gray-brown, not a second bright color
-
-## Typography And Labeling
-
-- Keep titles short and declarative.
-- The title should state the finding, not just the subject.
-- Use sentence case for captions and notes.
-- Axis labels should be minimal.
-- Prefer a few meaningful ticks over dense scales.
-- Always include units when relevant.
-- Add source and date in a small caption or note.
-
-Good title examples:
-
-- `Euro area inflation has eased, but services remain sticky`
-- `Nvidia still dominates revenue growth among mega-cap AI names`
-
-Weak title examples:
-
-- `Inflation chart`
-- `Revenue by company`
-
-## Embedding In Markdown
-
-The current app renders standard markdown well, including markdown images. It does not rely on raw HTML chart embeds.
-
-Preferred embedding pattern:
-
-```md
-![Euro area inflation has eased, but services remain sticky](/assets/charts/euro-area-inflation-mar-2026.svg)
-
-*Source: Eurostat. Monthly CPI, year-over-year. Highlight shows latest reading.*
-```
-
-If a chart must be added to a report:
-
-1. Create a static image asset, preferably SVG.
-2. Reference it with normal markdown image syntax.
-3. Use a served URL path, not a local filesystem path.
-4. If no served asset path exists yet, add one before relying on the chart.
-
-Prefer SVG for crisp editorial charts. Use PNG only when the rendering pipeline makes SVG impractical.
-
-## Data Reduction
-
-Before charting, simplify the story:
-
-- limit to one key comparison
-- trim the time window to the period that matters
-- cap category count to roughly 3 to 7 items
-- remove redundant precision
-- annotate the one datapoint the reader should remember
-
-If multiple insights compete, split them into separate small charts or choose prose instead.
-
-## Annotation Rules
-
-Annotations should do the explanatory work:
-
-- highlight the latest point, peak, trough, or break in trend
-- annotate only the datapoints needed to support the article's claim
-- keep annotation text short
-- place labels close to the data instead of using a distant legend
-
-## Output Checklist
-
-Before finalizing a chart, verify:
-
-- the title communicates the takeaway
-- the graphic works in monochrome plus one accent
-- the reader can understand it in under five seconds
-- the source and units are present
-- the article still reads well if the chart is removed
-
-## Examples
-
-See [examples.md](examples.md) for recommended chart shapes and markdown patterns.
+See [examples.md](examples.md) for an embedded figure, a ranked comparison, and an event chart.
